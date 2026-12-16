@@ -34,6 +34,8 @@ struct GameMetadata;
 struct GameLaunchTarget;
 
 class CatalogFilterService;
+class SteamTagService;
+class GameQualityService;
 class CatalogDiscoveryService;
 class CatalogController;
 class CatalogCoverCoordinator;
@@ -220,6 +222,7 @@ signals:
     void trailerFailed(const QString& remoteUrl);
     void catalogFiltersChanged();
     void availableCatalogGenresChanged();
+    void gameQualityChanged(const QString& steamAppId);
     /** Fired when ensureCatalogAddons finished (or was already complete). */
     void catalogAddonsReady(const QString& entryId);
 

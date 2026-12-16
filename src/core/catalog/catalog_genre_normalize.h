@@ -6,12 +6,6 @@
 
 namespace arachnel::core {
 
-/** True for Steam categories that describe play mode, not genre. */
-bool isPlayModeGenreToken(const QString& tokenLower);
-
-/** True for feature/category tags that should not appear in genre filters. */
-bool isNonGenreFeatureToken(const QString& tokenLower);
-
 /**
  * Map a raw Steam/catalog token to a canonical English genre key
  * (Action, Adventure, RPG, …). Empty if not a curated genre.
@@ -21,6 +15,12 @@ QString canonicalizeGenreToken(const QString& rawToken);
 /** Unique canonical keys from raw genre tokens (order preserved). */
 QStringList canonicalizeGenreTokens(const QStringList& rawTokens);
 
+/** Curated genre key for a Steam store tag id, or empty. */
+QString genreKeyForSteamTagId(int tagId);
+
+/** Steam tag id that stands for a curated genre key, or 0. */
+int steamTagIdForGenreKey(const QString& canonicalKey);
+
 /** Curated genre keys in bit-index order (Action = bit 0). */
 const QStringList& curatedGenreKeys();
 
@@ -28,16 +28,16 @@ const QStringList& curatedGenreKeys();
 int curatedGenreBitIndex(const QString& canonicalKey);
 
 /** Single-bit mask for a canonical key, or 0. */
-quint32 curatedGenreBit(const QString& canonicalKey);
+quint64 curatedGenreBit(const QString& canonicalKey);
 
 /** Curated genre bits from raw catalog/Steam tokens. */
-quint32 genreBitsFromTokens(const QStringList& rawTokens);
+quint64 genreBitsFromTokens(const QStringList& rawTokens);
 
 /** Canonical keys whose bits are set (curated order). */
-QStringList curatedGenreKeysFromBits(quint32 bits);
+QStringList curatedGenreKeysFromBits(quint64 bits);
 
 /** Localized labels joined with ", " for UI / details. */
-QString genreLabelsFromBits(quint32 bits);
+QString genreLabelsFromBits(quint64 bits);
 
 /** Localized display label for a canonical genre key (falls back to key). */
 QString genreDisplayLabel(const QString& canonicalKey);

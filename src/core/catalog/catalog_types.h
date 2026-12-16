@@ -81,6 +81,8 @@ struct CatalogEntry {
     bool metadataPending = false;
     /** Steam Workshop support (store category 30); from relay catalog when known. */
     bool hasWorkshop = false;
+    /** Genre bits 48-63; see catalogEntryGenreBits. */
+    quint16 genreBitsTop = 0;
     /** Relay `dlcCount` / `dlc[]` length. Full DLC rows load on demand via /dlcs. */
     int dlcCount = 0;
 
@@ -88,21 +90,39 @@ struct CatalogEntry {
     QString titleLower;
     qint64 sizeBytes = 0;
     qint64 uploadDay = 0; // Julian day; 0 if unknown
-    /** Curated genre bits (see curatedGenreKeys). Unmapped locale tags are dropped. */
+    /** Curated genre bits 0-31 (see curatedGenreKeys). Unmapped locale tags are dropped. */
     quint32 genreBits = 0;
     /** Bitmask: Single=1, Co-op=2, Multiplayer=4 (from Steam categories / genres). */
     quint8 playModeMask = 0;
     /** Ryuu/DRM token - not a genre bit. */
     bool hasDrm = false;
+    /** Genre bits 32-47; see catalogEntryGenreBits. */
+    quint16 genreBitsMid = 0;
 
     // Steam-enrichment discovery signals (any catalog source; keyed by steamAppId).
     int recommendationsTotal = 0;
     int metacriticScore = 0; // 0 = unknown
     qint64 releaseDay = 0; // Julian day; 0 if unknown
     int currentPlayers = -1; // -1 = unknown / not fetched
+    // SteamDB-style rating x100 (0-10000, 0 = no reviews); in former padding (plugin layout unchanged).
+    quint16 reviewRating = 0;
     qint64 playersFetchedAt = 0; // unix secs
     double hypeScore = 0.0;
 };
+
+// Plugins share CatalogEntry's layout (plugin_api.h): the high genre bits live in what was
+// alignment padding, so sizeof and every field offset stay as before.
+inline quint64 catalogEntryGenreBits(const CatalogEntry& e)
+{
+    return quint64(e.genreBits) | (quint64(e.genreBitsMid) << 32) | (quint64(e.genreBitsTop) << 48);
+}
+
+inline void setCatalogEntryGenreBits(CatalogEntry& e, quint64 bits)
+{
+    e.genreBits = quint32(bits);
+    e.genreBitsMid = quint16(bits >> 32);
+    e.genreBitsTop = quint16(bits >> 48);
+}
 
 constexpr quint8 kPlayModeSingle = 1;
 constexpr quint8 kPlayModeCoop = 2;
@@ -114,7 +134,8 @@ constexpr quint8 kFilterFlagHasAddons = 0x02;
 
 /** Tight row for the 100k filter worker (filled at merge, not from CatalogEntry). */
 struct CatalogFilterRow {
-    quint32 genreBits = 0;
+    quint64 genreBits = 0;
+    quint32 steamAppId = 0; // 0 = none; matched against Steam tag sets
     qint64 sizeBytes = 0;
     qint32 uploadDay = 0;
     quint8 playModeMask = 0;
@@ -126,7 +147,8 @@ struct CatalogFilterRow {
 inline CatalogFilterRow catalogFilterRowFromEntry(const CatalogEntry& entry, quint8 sourceSlot)
 {
     CatalogFilterRow row;
-    row.genreBits = entry.genreBits;
+    row.genreBits = catalogEntryGenreBits(entry);
+    row.steamAppId = entry.steamAppId.toUInt();
     row.sizeBytes = entry.sizeBytes;
     row.uploadDay = static_cast<qint32>(entry.uploadDay);
     row.playModeMask = entry.playModeMask;

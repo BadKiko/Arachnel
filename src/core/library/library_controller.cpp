@@ -313,7 +313,7 @@ QVariantMap LibraryController::entryDetails(const QString& entryId) const
         info.insert(QStringLiteral("hasWorkshop"), entry->hasWorkshop);
         info.insert(QStringLiteral("hasDrm"), entry->hasDrm);
         if (info.value(QStringLiteral("genres")).toString().isEmpty())
-            info.insert(QStringLiteral("genres"), genreLabelsFromBits(entry->genreBits));
+            info.insert(QStringLiteral("genres"), genreLabelsFromBits(catalogEntryGenreBits(*entry)));
     }
     if (info.value(QStringLiteral("downloadPath")).toString().isEmpty() && m_hooks.findLatestJob) {
         if (const JobEntry* job = m_hooks.findLatestJob(entryId))

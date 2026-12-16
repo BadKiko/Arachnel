@@ -13,7 +13,8 @@ MD.BottomSheet {
     property int draftSize: 0
     property int draftRecency: 0
     property bool draftHasAddons: false
-    property string draftGenre: ""
+    // Steam tag ids; a game must carry all of them.
+    property var draftTags: []
     property int draftPlayMode: 0
     property var draftHiddenSources: []
     property string genreSearch: ""
@@ -41,79 +42,56 @@ MD.BottomSheet {
     ]
 
     readonly property bool draftActive: draftSize > 0 || draftRecency > 0 || draftHasAddons
-                                        || draftGenre.length > 0 || draftPlayMode > 0
+                                        || draftTags.length > 0 || draftPlayMode > 0
                                         || draftHiddenSources.length > 0
 
     function labelsOf(options) {
         return options.map(function (o) { return o.label })
     }
 
-    readonly property var visibleGenres: {
+    // Main genres as tiles; every other Steam tag is reachable through search.
+    readonly property var defaultTags: [
+        { id: "quality", icon: MD.Token.icon.workspace_premium }, // Quality pick
+        { id: "19", icon: MD.Token.icon.sports_esports },      // Action
+        { id: "21", icon: MD.Token.icon.explore },             // Adventure
+        { id: "122", icon: MD.Token.icon.swords },             // RPG
+        { id: "9", icon: MD.Token.icon.psychology },           // Strategy
+        { id: "599", icon: MD.Token.icon.precision_manufacturing }, // Simulation
+        { id: "1774", icon: MD.Token.icon.ads_click },         // Shooter
+        { id: "1667", icon: MD.Token.icon.dark_mode },         // Horror
+        { id: "1664", icon: MD.Token.icon.grid_4x4 },          // Puzzle
+        { id: "1625", icon: MD.Token.icon.stairs },            // Platformer
+        { id: "699", icon: MD.Token.icon.directions_car },     // Racing
+        { id: "701", icon: MD.Token.icon.sports },             // Sports
+        { id: "1662", icon: MD.Token.icon.forest },            // Survival
+        { id: "1695", icon: MD.Token.icon.landscape },         // Open World
+        { id: "1716", icon: MD.Token.icon.replay },            // Roguelike
+        { id: "597", icon: MD.Token.icon.mood },               // Casual
+        { id: "492", icon: MD.Token.icon.extension }           // Indie
+    ]
+
+    readonly property var tagSearchResults: {
         const needle = root.genreSearch.trim().toLowerCase()
-        const all = Core.availableCatalogGenres
         if (!needle.length)
-            return all
-        const filtered = []
-        for (let i = 0; i < all.length; ++i) {
-            const key = String(all[i])
-            const label = String(Core.catalogGenreLabel(key))
-            if (key.toLowerCase().indexOf(needle) >= 0 || label.toLowerCase().indexOf(needle) >= 0)
-                filtered.push(key)
+            return []
+        const all = Core.availableCatalogGenres
+        const out = []
+        for (let i = 0; i < all.length && out.length < 60; ++i) {
+            const id = String(all[i])
+            if (String(Core.catalogGenreLabel(id)).toLowerCase().indexOf(needle) >= 0)
+                out.push(id)
         }
-        return filtered
+        return out
     }
 
-    function genreIcon(key) {
-        switch (key) {
-        case "Action":
-            return MD.Token.icon.sports_esports
-        case "Adventure":
-            return MD.Token.icon.explore
-        case "RPG":
-            return MD.Token.icon.swords
-        case "Strategy":
-            return MD.Token.icon.psychology
-        case "Simulation":
-            return MD.Token.icon.precision_manufacturing
-        case "Shooter":
-            return MD.Token.icon.ads_click
-        case "Horror":
-            return MD.Token.icon.dark_mode
-        case "Indie":
-            return MD.Token.icon.extension
-        case "Casual":
-            return MD.Token.icon.mood
-        case "Sports":
-            return MD.Token.icon.sports
-        case "Racing":
-            return MD.Token.icon.directions_car
-        case "Puzzle":
-            return MD.Token.icon.grid_4x4
-        case "Platformer":
-            return MD.Token.icon.stairs
-        case "Fighting":
-            return MD.Token.icon.sports_mma
-        case "Survival":
-            return MD.Token.icon.forest
-        case "Open World":
-            return MD.Token.icon.landscape
-        case "Roguelike":
-            return MD.Token.icon.replay
-        case "Visual Novel":
-            return MD.Token.icon.menu_book
-        case "Card":
-            return MD.Token.icon.style
-        case "Early Access":
-            return MD.Token.icon.rocket_launch
-        case "Free to Play":
-            return MD.Token.icon.money_off
-        case "Massively Multiplayer":
-            return MD.Token.icon["public"]
-        case "VR":
-            return MD.Token.icon.view_in_ar
-        default:
-            return MD.Token.icon.sports_esports
-        }
+    function toggleTag(tagId) {
+        const next = root.draftTags.slice()
+        const at = next.indexOf(tagId)
+        if (at >= 0)
+            next.splice(at, 1)
+        else
+            next.push(tagId)
+        root.draftTags = next
     }
 
     function toggleSource(sourceId) {
@@ -130,7 +108,7 @@ MD.BottomSheet {
         draftSize = Core.catalogSizeFilter
         draftRecency = Core.catalogRecencyFilter
         draftHasAddons = Core.catalogHasAddonsFilter
-        draftGenre = Core.catalogGenreFilter
+        draftTags = Core.catalogGenreFilter.length ? Core.catalogGenreFilter.split(",") : []
         draftPlayMode = Core.catalogPlayModeFilter
         draftHiddenSources = Core.hiddenCatalogSourceIds.slice()
         genreSearch = ""
@@ -140,7 +118,7 @@ MD.BottomSheet {
     function applyAndClose() {
         Core.setHiddenCatalogSourceIds(root.draftHiddenSources)
         Core.applyCatalogPresentation(Core.catalog.sortMode, -1, draftSize, draftRecency,
-                                      draftHasAddons, draftGenre, draftPlayMode)
+                                      draftHasAddons, draftTags.join(","), draftPlayMode)
         close()
     }
 
@@ -148,7 +126,7 @@ MD.BottomSheet {
         draftSize = 0
         draftRecency = 0
         draftHasAddons = false
-        draftGenre = ""
+        draftTags = []
         draftPlayMode = 0
         draftHiddenSources = []
         genreSearch = ""
@@ -205,13 +183,29 @@ MD.BottomSheet {
                 }
 
                 CatalogFilterSection {
-                    title: qsTr("Genre")
+                    title: qsTr("Genres and tags")
                     iconName: MD.Token.icon.category
-                    modified: root.draftGenre.length > 0
+                    modified: root.draftTags.length > 0
+
+                    Flow {
+                        Layout.fillWidth: true
+                        visible: root.draftTags.length > 0
+                        spacing: MD.Token.spacing.small
+
+                        Repeater {
+                            model: root.draftTags
+
+                            CatalogActiveChip {
+                                required property string modelData
+                                text: { void Core.availableCatalogGenres; return Core.catalogGenreLabel(modelData) }
+                                onClicked: root.toggleTag(modelData)
+                            }
+                        }
+                    }
 
                     AppTextField {
                         Layout.fillWidth: true
-                        placeholderText: qsTr("Search genres")
+                        placeholderText: qsTr("Search all tags")
                         text: root.genreSearch
                         leadingIcon: MD.Token.icon.search
                         onTextEdited: root.genreSearch = text
@@ -224,21 +218,39 @@ MD.BottomSheet {
                         CatalogGenreTile {
                             visible: root.genreSearch.trim().length === 0
                             genreKey: ""
-                            selected: root.draftGenre.length === 0
+                            selected: root.draftTags.length === 0
                             iconName: MD.Token.icon.apps
-                            onClicked: root.draftGenre = ""
+                            onClicked: root.draftTags = []
                         }
 
                         Repeater {
-                            model: root.visibleGenres
+                            model: root.genreSearch.trim().length ? [] : root.defaultTags
+
+                            CatalogGenreTile {
+                                required property var modelData
+                                genreKey: modelData.id
+                                selected: root.draftTags.indexOf(modelData.id) >= 0
+                                iconName: modelData.icon
+                                onClicked: root.toggleTag(modelData.id)
+                            }
+                        }
+
+                        Repeater {
+                            model: root.tagSearchResults
 
                             CatalogGenreTile {
                                 required property string modelData
                                 genreKey: modelData
-                                selected: root.draftGenre === modelData
-                                iconName: root.genreIcon(modelData)
-                                onClicked: root.draftGenre = modelData
+                                selected: root.draftTags.indexOf(modelData) >= 0
+                                iconName: MD.Token.icon.label
+                                onClicked: root.toggleTag(modelData)
                             }
+                        }
+
+                        MD.Label {
+                            visible: root.genreSearch.trim().length > 0 && root.tagSearchResults.length === 0
+                            text: qsTr("No tags match")
+                            color: MD.Token.color.on_surface_variant
                         }
                     }
                 }

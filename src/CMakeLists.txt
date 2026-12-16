@@ -45,6 +45,8 @@ set(ARACHNEL_APP_SOURCES
     src/core/social/invite_service.cpp
     src/core/catalog/game_metadata_service.cpp
     src/core/catalog/game_metadata_service_network.cpp
+    src/core/catalog/steam_tag_service.cpp
+    src/core/catalog/game_quality_service.cpp
     src/core/social/presence_service.cpp
     src/core/catalog/cover_image_cache.cpp
     src/core/catalog/trailer_cache.cpp

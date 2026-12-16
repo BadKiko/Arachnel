@@ -13,12 +13,33 @@
 #include <QtConcurrent>
 
 #include "social_controller.h"
+#include "steam_tag_service.h"
+#include "game_quality_service.h"
 
 namespace arachnel::core {
 
 void CoreController::initializeServices()
 {
     m_metadataService = new GameMetadataService(this);
+    m_steamTags = new SteamTagService(this);
+    // Background data lands in bursts (every batch, every SteamSpy page): apply at most every 30 s.
+    m_steamApplyTimer = new QTimer(this);
+    m_steamApplyTimer->setSingleShot(true);
+    m_steamApplyTimer->setInterval(30000);
+    connect(m_steamApplyTimer, &QTimer::timeout, this, &CoreController::applySteamStoreData);
+    connect(m_steamTags, &SteamTagService::dataUpdated, this, [this]() {
+        if (!m_steamApplyTimer->isActive())
+            m_steamApplyTimer->start();
+    });
+    m_gameQuality = new GameQualityService(m_steamTags, this);
+    connect(m_gameQuality, &GameQualityService::qualityChanged, this,
+            &CoreController::gameQualityChanged);
+    // An active "Quality pick" filter matches more games as background results land.
+    connect(m_gameQuality, &GameQualityService::dataUpdated, this, [this]() {
+        if (m_catalogFilters
+            && m_catalogFilters->genreFilter().split(QLatin1Char(',')).contains(QLatin1String("quality")))
+            m_catalogFilters->scheduleRefilter();
+    });
     {
         const QUrl catalogUrl(m_settings.catalogUrlForSource(QStringLiteral("steamidra")));
         if (catalogUrl.isValid() && !catalogUrl.host().isEmpty()) {
