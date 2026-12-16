@@ -20,7 +20,7 @@ constexpr quint32 kMagic = 0x4E534341; // "ACSN" (host byte order: snapshots nev
 constexpr quint32 kEndMarker = 0xA11C0DED;
 // Bump when the layout below changes. Adding a field to CatalogEntry/CatalogComponent also
 // requires updating write/readEntry; the struct-size check in the header catches the rest.
-constexpr quint32 kFormatVersion = 2;
+constexpr quint32 kFormatVersion = 3;
 constexpr int kBlockCount = 16; // independent blocks: encoded and decoded in parallel
 
 QString snapshotPath(const QString& sourceId)
@@ -190,7 +190,7 @@ void writeEntry(Writer& w, const CatalogEntry& e)
     w.str(e.titleLower);
     w.put(static_cast<qint64>(e.sizeBytes));
     w.put(static_cast<qint64>(e.uploadDay));
-    w.put(static_cast<quint32>(e.genreBits));
+    w.put(catalogEntryGenreBits(e));
     w.put(static_cast<quint8>(e.playModeMask));
     w.put(static_cast<quint8>(e.hasDrm));
     w.put(static_cast<qint32>(e.recommendationsTotal));
@@ -236,7 +236,7 @@ bool readEntry(Reader& r, CatalogEntry& e)
     e.titleLower = r.str();
     e.sizeBytes = r.get<qint64>();
     e.uploadDay = r.get<qint64>();
-    e.genreBits = r.get<quint32>();
+    setCatalogEntryGenreBits(e, r.get<quint64>());
     e.playModeMask = r.get<quint8>();
     e.hasDrm = r.get<quint8>() != 0;
     e.recommendationsTotal = r.get<qint32>();

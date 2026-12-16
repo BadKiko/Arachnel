@@ -645,6 +645,165 @@ Item {
                     RevealIn { target: aboutCard; flickable: flick; delay: 60 }
                 }
 
+                // ================= Quality =================
+                DetailsSection {
+                    id: qualityCard
+                    Layout.fillWidth: true
+                    title: qsTr("Quality")
+                    iconName: MD.Token.icon.workspace_premium
+                    iconColor: detailsRoot.accent
+                    transformOrigin: Item.Top
+
+                    property int revision: 0
+                    readonly property string appId: String(page.info.steamAppId ?? "")
+                    readonly property var q: {
+                        void revision
+                        return appId.length ? Core.gameQuality(appId) : ({})
+                    }
+                    visible: q.score !== undefined
+
+                    readonly property color scoreColor: (q.score ?? 0) >= 75 ? "#2e7d32"
+                                                      : (q.score ?? 0) >= 50 ? "#b7791f" : "#c62828"
+                    readonly property var labels: ({
+                        "Excellent": qsTr("Excellent"), "Great": qsTr("Great"), "Good": qsTr("Good"),
+                        "Mixed": qsTr("Mixed"), "Weak": qsTr("Weak")
+                    })
+
+                    function hours(h) {
+                        return h < 10 ? Number(h).toLocaleString(Qt.locale(), "f", 1)
+                                      : Number(h).toLocaleString(Qt.locale(), "f", 0)
+                    }
+                    function count(n) { return Number(n).toLocaleString(Qt.locale(), "f", 0) }
+
+                    Connections {
+                        target: Core
+                        function onGameQualityChanged(steamAppId) {
+                            if (steamAppId === qualityCard.appId)
+                                qualityCard.revision++
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: MD.Token.spacing.large
+
+                        Rectangle {
+                            Layout.preferredWidth: 72
+                            Layout.preferredHeight: 72
+                            radius: MD.Token.shape.corner.large
+                            color: qualityCard.scoreColor
+
+                            MD.Label {
+                                anchors.centerIn: parent
+                                text: String(qualityCard.q.score ?? "")
+                                color: "white"
+                                typescale: MD.Token.typescale.headline_medium
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            MD.Label {
+                                text: qualityCard.labels[qualityCard.q.label] ?? ""
+                                typescale: MD.Token.typescale.title_large
+                                color: qualityCard.scoreColor
+                            }
+                            MD.Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Out of 100, from Steam reviews, achievements and playtime.")
+                                wrapMode: Text.WordWrap
+                                typescale: MD.Token.typescale.body_medium
+                                color: MD.Token.color.on_surface_variant
+                            }
+                        }
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: MD.Token.spacing.large
+                        rowSpacing: MD.Token.spacing.small
+
+                        MD.Label {
+                            text: qsTr("Player rating")
+                            typescale: MD.Token.typescale.label_large
+                        }
+                        MD.Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: MD.Token.color.on_surface_variant
+                            text: qsTr("%1/100 - %2% positive of %3 reviews")
+                                .arg(qualityCard.q.rating ?? 0)
+                                .arg(qualityCard.q.percentPositive ?? 0)
+                                .arg(qualityCard.count(qualityCard.q.reviewCount ?? 0))
+                        }
+
+                        MD.Label {
+                            text: qsTr("Progress")
+                            typescale: MD.Token.typescale.label_large
+                        }
+                        MD.Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: MD.Token.color.on_surface_variant
+                            text: (qualityCard.q.achievementCount ?? 0) >= 3
+                                ? qsTr("%1% of players started, half the achievements reached by %2%")
+                                    .arg(Math.round(qualityCard.q.topAchievement))
+                                    .arg(Number(qualityCard.q.medianAchievement).toLocaleString(Qt.locale(), "f", 1))
+                                : qualityCard.q.achievementsChecked
+                                    ? qsTr("No achievements to measure")
+                                    : qsTr("Checking...")
+                        }
+
+                        MD.Label {
+                            text: qsTr("Playtime")
+                            typescale: MD.Token.typescale.label_large
+                        }
+                        MD.Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: MD.Token.color.on_surface_variant
+                            text: (qualityCard.q.medianHours ?? -1) > 0
+                                ? qsTr("Median %1 h, average %2 h")
+                                    .arg(qualityCard.hours(qualityCard.q.medianHours))
+                                    .arg(qualityCard.hours(qualityCard.q.averageHours))
+                                : qsTr("Not available right now")
+                        }
+
+                        MD.Label {
+                            text: qsTr("Monetization")
+                            typescale: MD.Token.typescale.label_large
+                        }
+                        MD.Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: qualityCard.q.inAppPurchases ? MD.Token.color.error : MD.Token.color.on_surface_variant
+                            text: qualityCard.q.inAppPurchases ? qsTr("In-app purchases (-8)")
+                                                               : qsTr("No in-app purchases")
+                        }
+                    }
+
+                    MD.Label {
+                        Layout.fillWidth: true
+                        visible: qualityCard.q.compulsion === true
+                        wrapMode: Text.WordWrap
+                        color: MD.Token.color.error
+                        text: qsTr("A small group plays far more than most: possible grind or compulsion loop.")
+                    }
+
+                    MD.Label {
+                        Layout.fillWidth: true
+                        visible: qualityCard.q.earlyDropOff === true
+                        wrapMode: Text.WordWrap
+                        color: "#b7791f"
+                        text: qsTr("Most players stop early.")
+                    }
+
+                    RevealIn { target: qualityCard; flickable: flick; delay: 60 }
+                }
+
                 // ================= Media =================
                 DetailsSection {
                     id: mediaCard

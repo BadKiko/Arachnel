@@ -77,6 +77,8 @@
     Q_INVOKABLE bool isEntryDownloadComplete(const QString&) const;
     Q_INVOKABLE bool entryDownloadFilesExist(const QString&) const;
     Q_INVOKABLE QVariantMap entryDetails(const QString&) const;
+    /** Quality score and the stats behind it for a Steam app; fetches missing data. */
+    Q_INVOKABLE QVariantMap gameQuality(const QString& steamAppId);
     Q_INVOKABLE QString suggestionCoverUrl(const QString& gameId, const QString& gameTitle) const;
     Q_INVOKABLE void checkUpdates();
     Q_INVOKABLE void cancelJob(const QString&);

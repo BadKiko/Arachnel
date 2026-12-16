@@ -4,6 +4,8 @@
 #include "catalog_types.h"
 
 #include <QObject>
+#include <QPair>
+#include <QSet>
 #include <QReadWriteLock>
 #include <QString>
 #include <QStringList>
@@ -16,6 +18,9 @@
 #include "catalog_search_utils.h"
 
 namespace arachnel::core {
+
+class SteamTagService;
+class GameQualityService;
 
 /** Catalog filter + presentation state (type/size/recency/genre/play-mode). */
 class CatalogFilterService : public QObject
@@ -44,6 +49,12 @@ public:
     void setPlayModeFilter(int filter);
     QStringList hiddenSourceIds() const { return m_hiddenSourceIds; }
     void setHiddenSourceIds(QStringList ids);
+    /** Steam tags per game, for the tag filter (may be null). */
+    void setSteamTags(const SteamTagService* tags) { m_steamTags = tags; }
+    /** Backs the "quality" pseudo-tag (GameQualityService::kQualityPickScore). */
+    void setGameQuality(const GameQualityService* quality) { m_gameQuality = quality; }
+    /** (tag id, game count) for the whole catalog, most common first. */
+    void setTagCounts(QVector<QPair<int, int>> counts);
     void setSourceHidden(const QString& sourceId, bool hidden);
 
     int activeFilterCount() const;
@@ -84,7 +95,11 @@ private:
         int sizeFilter = 0;
         int recencyFilter = 0;
         bool hasAddonsFilter = false;
-        quint32 genreBit = 0;
+        struct TagCondition {
+            quint64 genreBit = 0; // curated genre the tag stands for (source genres), or 0
+            QSet<quint32> apps; // Steam apps carrying the tag
+        };
+        QVector<TagCondition> tags; // all must match
         int playModeFilter = 0;
         quint32 sourceMask = 0;
         bool checkSource = false;
@@ -93,7 +108,7 @@ private:
     };
 
     static int normalizePlayModeFilter(int filter);
-    quint32 genreBitForFilter(const QString& genre) const;
+    static QString normalizeTagFilter(const QString& filter);
     quint8 internSourceSlot(const QString& sourceId);
     void refreshAvailableGenres();
     static bool rowMatches(const CatalogFilterRow& row, const FilterSnapshot& snap);
@@ -109,10 +124,13 @@ private:
     QVector<CatalogFilterRow> m_rows;
     QVector<CatalogSearchEntry> m_searchEntries;
     QStringList m_sourceIdsBySlot;
-    quint32 m_presentGenreBits = 0;
+    quint64 m_presentGenreBits = 0;
     QString m_activeQuery;
     qint64 m_filterCutoffDay = 0;
     QStringList m_availableGenres;
+    QVector<QPair<int, int>> m_tagCounts;
+    const SteamTagService* m_steamTags = nullptr;
+    const GameQualityService* m_gameQuality = nullptr;
     QTimer* m_refilterTimer = nullptr;
     std::atomic<quint64> m_filterGeneration{0};
     int m_typeFilter = -1;

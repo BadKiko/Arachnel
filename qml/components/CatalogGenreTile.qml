@@ -39,7 +39,7 @@ Item {
             color: root.selected ? MD.Token.color.on_primary_container : MD.Token.color.on_surface_variant
         }
         MD.Label {
-            text: root.genreKey.length ? Core.catalogGenreLabel(root.genreKey) : qsTr("All genres")
+            text: { void Core.availableCatalogGenres; return root.genreKey.length ? Core.catalogGenreLabel(root.genreKey) : qsTr("All genres") }
             typescale: MD.Token.typescale.label_large
             color: root.selected ? MD.Token.color.on_primary_container : MD.Token.color.on_surface
         }

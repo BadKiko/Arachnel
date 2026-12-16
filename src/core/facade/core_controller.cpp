@@ -1,4 +1,6 @@
 #include "core_controller_impl.h"
+#include "steam_tag_service.h"
+#include "game_quality_service.h"
 
 #include "crash_log.h"
 
@@ -264,6 +266,14 @@ CoreController::CoreController(QObject* parent)
                 &CoreController::catalogFiltersChanged);
         connect(m_catalogFilters, &CatalogFilterService::availableGenresChanged, this,
                 &CoreController::availableCatalogGenresChanged);
+        m_catalogFilters->setSteamTags(m_steamTags);
+        m_catalogFilters->setGameQuality(m_gameQuality);
+        // Tag labels are looked up through catalogGenreLabel: re-read the list when names land.
+        connect(m_steamTags, &SteamTagService::tagNamesChanged, this,
+                &CoreController::availableCatalogGenresChanged);
+        m_steamTags->loadTagNames(m_settings.uiLanguage());
+        connect(&m_settings, &SettingsStore::uiLanguageChanged, this,
+                [this]() { m_steamTags->loadTagNames(m_settings.uiLanguage()); });
     }
     if (!m_catalogDiscovery) {
         m_catalogDiscovery = new CatalogDiscoveryService(this);

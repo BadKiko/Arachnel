@@ -34,6 +34,9 @@ public:
         SortNonPortableFirst,
         SortSizeLargest,
         SortSizeSmallest,
+        SortMostPopular, // most Steam reviews
+        SortBestRated, // SteamDB-style rating (% positive, weighted by review count)
+        SortMostPlayed, // daily peak players
     };
     Q_ENUM(SortMode)
 

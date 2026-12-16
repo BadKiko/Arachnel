@@ -82,6 +82,23 @@ bool catalogEntryLess(const CatalogEntry& a, const CatalogEntry& b, CatalogModel
             return a.uploadDate > b.uploadDate;
         break;
     }
+    case CatalogModel::SortMostPopular:
+        if (a.recommendationsTotal != b.recommendationsTotal)
+            return a.recommendationsTotal > b.recommendationsTotal;
+        break;
+    case CatalogModel::SortBestRated:
+        if (a.reviewRating != b.reviewRating)
+            return a.reviewRating > b.reviewRating;
+        if (a.recommendationsTotal != b.recommendationsTotal)
+            return a.recommendationsTotal > b.recommendationsTotal;
+        break;
+    case CatalogModel::SortMostPlayed:
+        // Unknown (-1) sorts last; games without player data fall back to popularity.
+        if (a.currentPlayers != b.currentPlayers)
+            return a.currentPlayers > b.currentPlayers;
+        if (a.recommendationsTotal != b.recommendationsTotal)
+            return a.recommendationsTotal > b.recommendationsTotal;
+        break;
     case CatalogModel::SortNewest:
     default:
         if (a.uploadDay != b.uploadDay)
@@ -156,7 +173,7 @@ QVariant CatalogModel::data(const QModelIndex& index, int role) const
     case DescriptionRole:
         return entry->description;
     case GenresRole:
-        return genreLabelsFromBits(entry->genreBits);
+        return genreLabelsFromBits(catalogEntryGenreBits(*entry));
     case InstallKindRole:
         return static_cast<int>(entry->installKind);
     case InstallKindLabelRole:
@@ -214,7 +231,7 @@ QHash<int, QByteArray> CatalogModel::roleNames() const
 void CatalogModel::setSortModeQuiet(int mode)
 {
     const auto next = static_cast<SortMode>(
-        qBound(static_cast<int>(SortNewest), mode, static_cast<int>(SortSizeSmallest)));
+        qBound(static_cast<int>(SortNewest), mode, static_cast<int>(SortMostPlayed)));
     if (m_sortMode == next)
         return;
     m_sortMode = next;
@@ -225,7 +242,7 @@ void CatalogModel::setSortModeQuiet(int mode)
 void CatalogModel::setSortMode(int mode)
 {
     const auto next = static_cast<SortMode>(
-        qBound(static_cast<int>(SortNewest), mode, static_cast<int>(SortSizeSmallest)));
+        qBound(static_cast<int>(SortNewest), mode, static_cast<int>(SortMostPlayed)));
     if (m_sortMode == next)
         return;
 
@@ -416,7 +433,7 @@ QVariantMap CatalogModel::toMap(const CatalogEntry& entry) const
         {QStringLiteral("version"), entry.version},
         {QStringLiteral("installPath"), QString()},
         {QStringLiteral("description"), entry.description},
-        {QStringLiteral("genres"), genreLabelsFromBits(entry.genreBits)},
+        {QStringLiteral("genres"), genreLabelsFromBits(catalogEntryGenreBits(entry))},
         {QStringLiteral("hasDrm"), entry.hasDrm},
         {QStringLiteral("sizeLabel"), entry.sizeLabel},
         {QStringLiteral("installKind"), static_cast<int>(entry.installKind)},
@@ -637,6 +654,10 @@ QVariantList CatalogModel::buildScrubStops() const
         }
         break;
     }
+    case SortMostPopular:
+    case SortBestRated:
+    case SortMostPlayed:
+        break; // ranked lists: no date or letter stops
     case SortNewest:
     case SortOldest:
     default: {

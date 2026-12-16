@@ -56,7 +56,10 @@ Item {
         { mode: 4, label: qsTr("Portable first") },
         { mode: 5, label: qsTr("Non-portable first") },
         { mode: 6, label: qsTr("Largest first") },
-        { mode: 7, label: qsTr("Smallest first") }
+        { mode: 7, label: qsTr("Smallest first") },
+        { mode: 8, label: qsTr("Most popular") },
+        { mode: 9, label: qsTr("Best rated") },
+        { mode: 10, label: qsTr("Most played") }
     ]
 
     readonly property var typeFilterLabels: ({

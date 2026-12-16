@@ -50,9 +50,9 @@ void prepareCatalogEntry(CatalogEntry& entry)
             hasDrm = true;
         tokens.append(token);
     }
-    entry.genreBits = genreBitsFromTokens(tokens);
+    setCatalogEntryGenreBits(entry, genreBitsFromTokens(tokens));
     entry.playModeMask = playModeMaskFromEntry(tokens, entry.installKind);
-    if (entry.genreBits & curatedGenreBit(QStringLiteral("Massively Multiplayer")))
+    if (catalogEntryGenreBits(entry) & curatedGenreBit(QStringLiteral("Massively Multiplayer")))
         entry.playModeMask |= kPlayModeMulti;
     entry.hasDrm = hasDrm;
     entry.hypeScore = computeHypeScore(entry);

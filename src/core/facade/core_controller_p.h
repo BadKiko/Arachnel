@@ -17,6 +17,7 @@
     void applyCatalogFilter(const QString&);
     void rebuildCatalogIdIndex();
     void rebuildAvailableCatalogGenres();
+    void applySteamStoreData();
     void scheduleCatalogRefilter();
     void warmActiveCatalogCovers();
 
@@ -86,6 +87,10 @@
     JobStore m_jobStore;
     CatalogFeedLoader* m_catalogValidateLoader = nullptr;
     GameMetadataService* m_metadataService = nullptr;
+    SteamTagService* m_steamTags = nullptr;
+    GameQualityService* m_gameQuality = nullptr;
+    QTimer* m_steamApplyTimer = nullptr; // coalesces background store/quality updates
+    int m_appliedSteamRevision = 0;
     CoverImageCache* m_coverCache = nullptr;
     TrailerCache* m_trailerCache = nullptr;
     CatalogCoverCoordinator* m_catalogCovers = nullptr;
