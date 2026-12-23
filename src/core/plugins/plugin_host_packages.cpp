@@ -5,6 +5,7 @@
 #include "file_utils.h"
 
 #include "plugin_api.h"
+#include "plugin_archive_tools.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -17,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
@@ -65,8 +67,24 @@ bool PluginHost::extractArachArchive(const QString& archivePath, const QString& 
             .arg(escapedArchive, escapedDest),
     });
 #else
-    process.setProgram(QStringLiteral("unzip"));
-    process.setArguments({QStringLiteral("-q"), archivePath, QStringLiteral("-d"), destDir});
+    const ExtractorCommand command = unixExtractorCommand(
+        archivePath, destDir,
+        [](const QString& name) { return QStandardPaths::findExecutable(name); });
+    if (command.program.isEmpty()) {
+        if (errorOut) {
+            *errorOut = QCoreApplication::translate(
+                "Core", "Cannot unpack the plugin. Install unzip, bsdtar, python3 or 7z");
+        }
+        return false;
+    }
+    // The AppImage's older libraries break host tools.
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.remove(QStringLiteral("LD_LIBRARY_PATH"));
+    environment.remove(QStringLiteral("PYTHONHOME"));
+    environment.remove(QStringLiteral("PYTHONPATH"));
+    process.setProcessEnvironment(environment);
+    process.setProgram(command.program);
+    process.setArguments(command.arguments);
 #endif
 
     process.start();
@@ -76,7 +94,7 @@ bool PluginHost::extractArachArchive(const QString& archivePath, const QString& 
         }
         return false;
     }
-    // Keep the UI event loop alive while PowerShell/unzip works (large .arach packages).
+    // Keep the UI event loop alive while the extractor works (large .arach packages).
     qint64 waitedMs = 0;
     while (!process.waitForFinished(100)) {
         waitedMs += 100;
