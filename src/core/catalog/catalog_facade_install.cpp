@@ -584,6 +584,8 @@ void CoreController::prepareShutdown()
     if (m_catalogValidateLoader)
         m_catalogValidateLoader->cancelActive();
 
+    if (m_installKindProbe)
+        m_installKindProbe->shutdown();
     if (m_jobOrchestrator)
         m_jobOrchestrator->flushPersistence();
     if (m_httpSession)

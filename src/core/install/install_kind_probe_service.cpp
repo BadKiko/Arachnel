@@ -2,13 +2,13 @@
 #include "install_analyzer.h"
 #include "torrent_metadata_fetcher.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QTimer>
-#include <QtConcurrent>
 
 #include <algorithm>
 
@@ -37,13 +37,40 @@ QString pickMagnet(const QStringList& uris)
 InstallKindProbeService::InstallKindProbeService(InstallAnalyzer* analyzer, QObject* parent)
     : QObject(parent)
     , m_analyzer(analyzer)
+    , m_probeSession(std::make_unique<MagnetProbeSession>())
 {
+    m_pool.setMaxThreadCount(kMaxConcurrent);
     loadCache();
 
     m_persistTimer = new QTimer(this);
     m_persistTimer->setSingleShot(true);
     m_persistTimer->setInterval(5000);
     connect(m_persistTimer, &QTimer::timeout, this, &InstallKindProbeService::persistCache);
+}
+
+InstallKindProbeService::~InstallKindProbeService()
+{
+    shutdown();
+}
+
+void InstallKindProbeService::shutdown()
+{
+    if (m_shutDown)
+        return;
+    m_shutDown = true;
+    m_queue.clear();
+    m_queuedHashes.clear();
+    m_probeSession->cancel();
+    m_pool.waitForDone();
+    m_pool.start([session = m_probeSession.get()]() { session->close(); });
+    m_pool.waitForDone();
+}
+
+bool InstallKindProbeService::failedRecently(const QString& hashKey) const
+{
+    const auto it = m_failedAtMs.constFind(hashKey);
+    return it != m_failedAtMs.constEnd()
+        && QDateTime::currentMSecsSinceEpoch() - it.value() < kRetryFailedAfterMs;
 }
 
 std::optional<InstallKind> InstallKindProbeService::cachedKindForMagnet(
@@ -90,6 +117,11 @@ void InstallKindProbeService::queueCatalog(const QString& sourceId,
             return;
         if (m_cacheByHash.contains(hashKey))
             return;
+        // Still takes a slot, or every refresh would reach deeper and grow the queue.
+        if (failedRecently(hashKey)) {
+            ++enqueued;
+            return;
+        }
 
         ProbeTask task;
         task.entryId = entry.id;
@@ -165,7 +197,7 @@ void InstallKindProbeService::enqueueTask(ProbeTask task, bool front)
 
 void InstallKindProbeService::pumpQueue()
 {
-    if (!m_probesEnabled)
+    if (!m_probesEnabled || m_shutDown)
         return;
 
     while (m_activeTasks < kMaxConcurrent && !m_queue.isEmpty()) {
@@ -174,33 +206,48 @@ void InstallKindProbeService::pumpQueue()
         m_inFlightHashes.insert(task.hashKey);
         ++m_activeTasks;
 
-        QtConcurrent::run([this, task]() {
-            QStringList fileNames;
-            if (const std::optional<QStringList> fetched = fetchMagnetFileNames(task.magnetUri))
-                fileNames = *fetched;
+        // `this` and the session outlive the worker: shutdown() waits for the pool.
+        m_pool.start([this, session = m_probeSession.get(), task]() {
+            const ProbeResult result = session->probe(task.magnetUri);
 
-            QTimer::singleShot(0, this, [this, task, fileNames]() {
-                m_inFlightHashes.remove(task.hashKey);
-                --m_activeTasks;
-
-                InstallKind kind = InstallKind::PortableArchive;
-                bool resolved = false;
-                if (!fileNames.isEmpty() && m_analyzer) {
-                    const InstallPlan plan = m_analyzer->resolveFileNames(task.sourceId, fileNames);
-                    kind = plan.analysis.kind;
-                    resolved = plan.analysis.confidence > 0;
-                }
-
-                if (resolved && !task.hashKey.isEmpty()) {
-                    m_cacheByHash.insert(task.hashKey, kind);
-                    m_persistTimer->start();
-                    emit installKindResolved(task.entryId, kind);
-                }
-
-                pumpQueue();
-            });
+            QMetaObject::invokeMethod(
+                this, [this, task, result]() { finishTask(task, result.fileNames, result.conclusive); },
+                Qt::QueuedConnection);
         });
     }
+}
+
+void InstallKindProbeService::finishTask(const ProbeTask& task, const QStringList& fileNames,
+                                         bool conclusive)
+{
+    if (m_shutDown)
+        return;
+
+    m_inFlightHashes.remove(task.hashKey);
+    --m_activeTasks;
+
+    InstallKind kind = InstallKind::PortableArchive;
+    bool resolved = false;
+    if (!fileNames.isEmpty() && m_analyzer) {
+        const InstallPlan plan = m_analyzer->resolveFileNames(task.sourceId, fileNames);
+        kind = plan.analysis.kind;
+        resolved = plan.analysis.confidence > 0;
+    }
+
+    if (resolved) {
+        m_failedAtMs.remove(task.hashKey);
+        m_cacheByHash.insert(task.hashKey, kind);
+        m_persistTimer->start();
+        emit installKindResolved(task.entryId, kind);
+    } else if (conclusive) {
+        m_failedAtMs.insert(task.hashKey, QDateTime::currentMSecsSinceEpoch());
+    }
+
+    pumpQueue();
+
+    // Drained or disabled: silence the idle DHT node.
+    if (m_activeTasks == 0)
+        m_pool.start([session = m_probeSession.get()]() { session->park(); });
 }
 
 void InstallKindProbeService::persistCache() const
