@@ -1758,6 +1758,10 @@
         <translation type="unfinished">Ошибка установки плагина: %1</translation>
     </message>
     <message>
+        <source>The plugin will be installed when current downloads finish</source>
+        <translation>Плагин установится, когда закончатся текущие загрузки</translation>
+    </message>
+    <message>
         <location filename="../src/core/plugins/plugin_host_packages.cpp" line="+45"/>
         <source>Invalid plugin file. Choose a plugin package (.arach)</source>
         <translation type="unfinished">Неверный файл плагина. Выберите пакет плагина (.arach)</translation>

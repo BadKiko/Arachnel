@@ -85,6 +85,10 @@ public:
     bool installFromArach(const QString& archivePath);
     bool uninstallPlugin(const QString& pluginId);
 
+    /** Asked just before installFromArach unloads; true postpones the install. */
+    void setUnloadBlockedCheck(std::function<bool()> check) { m_unloadBlocked = std::move(check); }
+    bool lastInstallPostponed() const { return m_installPostponed; }
+
     using InstallCallback = std::function<void(const InstallResult&)>;
     using OwnedProgressCallback = std::function<void(const OwnedDownloadProgress&)>;
     void runInstallAsync(ISourcePlugin* plugin, const InstallContext& ctx, InstallCallback callback);
@@ -140,6 +144,8 @@ private:
     QString m_lastError;
     QString m_lastLoadRejectReason;
     std::function<void()> m_beforeUnload;
+    std::function<bool()> m_unloadBlocked;
+    bool m_installPostponed = false;
     int m_scanDepth = 0;
     mutable QMutex m_pluginWorkerMutex;
     QList<QFuture<void>> m_pluginWorkerFutures;

@@ -1735,6 +1735,10 @@
         <translation>Plugin install failed: %1</translation>
     </message>
     <message>
+        <source>The plugin will be installed when current downloads finish</source>
+        <translation>The plugin will be installed when current downloads finish</translation>
+    </message>
+    <message>
         <location line="+40"/>
         <source>Plugin removed</source>
         <translation>Plugin removed</translation>

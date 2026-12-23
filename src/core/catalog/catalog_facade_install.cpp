@@ -63,6 +63,8 @@ bool CoreController::clearApplicationData()
         m_httpSession->shutdown();
     if (m_torrentSession)
         m_torrentSession->shutdown();
+    if (m_pluginInstalls)
+        m_pluginInstalls->stop();
     if (m_pluginHost)
         m_pluginHost->shutdownPlugins();
 
@@ -569,6 +571,9 @@ void CoreController::prepareShutdown()
     if (m_prepareShutdownDone)
         return;
     m_prepareShutdownDone = true;
+
+    if (m_pluginInstalls)
+        m_pluginInstalls->stop();
 
     if (m_socialController)
         m_socialController->goOffline();

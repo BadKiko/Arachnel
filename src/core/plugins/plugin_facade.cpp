@@ -137,37 +137,77 @@ bool CoreController::isPluginInstalledOnDisk(const QString& pluginId) const
 
 bool CoreController::installPluginArach(const QUrl& fileUrl)
 {
-    return installPluginArachInternal(fileUrl, false);
-}
-
-bool CoreController::installPluginArachInternal(const QUrl& fileUrl, bool quiet)
-{
-    if (!m_pluginHost)
+    if (!m_pluginHost || !m_pluginInstalls)
         return false;
 
-    const QString path = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    PluginInstallRequest request;
+    request.path = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    request.userInitiated = true;
+    m_lastPluginError.clear();
+    m_pluginInstalls->enqueue(std::move(request));
+    return m_lastPluginError.isEmpty();
+}
+
+bool CoreController::pluginCodeInUse() const
+{
+    return m_pluginRemoveBusy || hasInFlightCatalogAddonEnrich()
+        || (m_pluginHost && m_pluginHost->hasInFlightPluginWorkers())
+        || (m_catalogController
+            && (m_catalogController->hasInFlightPluginCatalogLoads()
+                || m_catalogController->hasDrainingPluginCatalogLoads()));
+}
+
+void CoreController::setupPluginInstallQueue()
+{
+    PluginInstallQueue::Hooks hooks;
+    hooks.isBusy = [this]() { return pluginCodeInUse(); };
+    hooks.isDownloading = [this]() {
+        return m_pluginHost && m_pluginHost->hasInFlightPluginWorkers();
+    };
+    hooks.install = [this](const PluginInstallRequest& request) {
+        return attemptPluginInstall(request);
+    };
+    hooks.postponed = [this]() {
+        showNotice(QCoreApplication::translate(
+            "Core", "The plugin will be installed when current downloads finish"));
+    };
+    hooks.drained = [this]() { finishOfficialPluginAutoUpdate(); };
+    m_pluginInstalls = new PluginInstallQueue(std::move(hooks), this);
+
+    if (m_pluginHost) {
+        m_pluginHost->setUnloadBlockedCheck(
+            [this]() { return m_prepareShutdownDone || pluginCodeInUse(); });
+    }
+}
+
+PluginInstallOutcome CoreController::attemptPluginInstall(const PluginInstallRequest& request)
+{
     if (!m_pluginInstallBusy) {
         m_pluginInstallBusy = true;
         emit pluginInstallBusyChanged();
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     }
-    const bool ok = m_pluginHost->installFromArach(path);
+    const bool ok = m_pluginHost->installFromArach(request.path);
     if (m_pluginInstallBusy) {
         m_pluginInstallBusy = false;
         emit pluginInstallBusyChanged();
     }
+    if (!ok && m_pluginHost->lastInstallPostponed())
+        return PluginInstallOutcome::Busy;
+
     m_lastPluginError = ok ? QString() : m_pluginHost->lastError();
     emit lastPluginErrorChanged();
     if (ok) {
-        if (!quiet)
+        if (request.userInitiated)
             showNotice(QCoreApplication::translate("Core", "Plugin installed"));
+        if (request.autoUpdate)
+            ++m_autoUpdatePluginSuccessCount;
         emit pluginsChanged();
-    } else if (!quiet) {
-        showNotice(QCoreApplication::translate("Core", "Plugin install failed: %1").arg(m_lastPluginError));
-    } else if (!m_lastPluginError.isEmpty()) {
-        showNotice(QCoreApplication::translate("Core", "Plugin install failed: %1").arg(m_lastPluginError));
+        return PluginInstallOutcome::Installed;
     }
-    return ok;
+    if (request.userInitiated || !m_lastPluginError.isEmpty())
+        showNotice(QCoreApplication::translate("Core", "Plugin install failed: %1").arg(m_lastPluginError));
+    return PluginInstallOutcome::Failed;
 }
 
 bool CoreController::uninstallPlugin(const QString& pluginId)
@@ -201,6 +241,9 @@ bool CoreController::uninstallPlugin(const QString& pluginId)
         poll->deleteLater();
         delete waited;
 
+        // A queued package must not bring the plugin back.
+        if (m_pluginInstalls)
+            m_pluginInstalls->discard(pluginId);
         const bool ok = m_pluginHost->uninstallPlugin(pluginId);
         m_lastPluginError = ok ? QString() : m_pluginHost->lastError();
         emit lastPluginErrorChanged();
@@ -312,14 +355,19 @@ void CoreController::runOfficialPluginAutoUpdate()
     m_autoUpdatingOfficialPlugins = true;
     emit pluginAutoUpdatingChanged();
     m_autoUpdatePluginSuccessCount = 0;
+    m_autoUpdateDownloadsDone = false;
+    m_autoUpdatePluginIds = toInstall;
     for (const QString& id : toInstall)
         m_pluginCatalog->installPlugin(id);
 }
 
 void CoreController::finishOfficialPluginAutoUpdate()
 {
-    if (!m_autoUpdatingOfficialPlugins)
+    // Not done until every download arrived and every queued package was installed.
+    if (!m_autoUpdatingOfficialPlugins || !m_autoUpdateDownloadsDone || m_prepareShutdownDone
+        || (m_pluginInstalls && m_pluginInstalls->hasAutoUpdate())) {
         return;
+    }
 
     m_autoUpdatingOfficialPlugins = false;
     emit pluginAutoUpdatingChanged();

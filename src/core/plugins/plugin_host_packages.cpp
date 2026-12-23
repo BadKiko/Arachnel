@@ -135,6 +135,7 @@ bool PluginHost::findPluginBundleRoot(const QString& extractedDir, QString* bund
 bool PluginHost::installFromArach(const QString& archivePath)
 {
     m_lastError.clear();
+    m_installPostponed = false;
 
     QFileInfo archiveInfo(archivePath);
     if (!archiveInfo.exists() || !archiveInfo.isFile()) {
@@ -247,6 +248,14 @@ bool PluginHost::installFromArach(const QString& archivePath)
     QString copyError;
     if (!copyTree(bundleRoot, stagingRoot, &copyError)) {
         m_lastError = copyError;
+        removePathRecursive(stagingRoot);
+        return false;
+    }
+
+    // Extraction and copying pumped events, so a worker may have started since the caller checked.
+    // Waiting for it here would freeze the window.
+    if (m_unloadBlocked && m_unloadBlocked()) {
+        m_installPostponed = true;
         removePathRecursive(stagingRoot);
         return false;
     }
