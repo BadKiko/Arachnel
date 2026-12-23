@@ -1,4 +1,5 @@
 #include "core_controller_impl.h"
+#include "plugin_value_detach.h"
 
 #include <QDebug>
 #include <QFile>
@@ -456,7 +457,7 @@ bool CoreController::ensureCatalogAddons(const QString& entryId)
         if (ISourcePlugin* plugin = m_pluginHost ? m_pluginHost->plugin(sourceId) : nullptr) {
             if (m_pluginHost->pluginCatalogEntryLayoutTrusted(sourceId)) {
                 if (const auto enriched = plugin->entryById(resolved)) {
-                    addons = enriched->addons;
+                    addons = detachedCopy(enriched->addons);
                     hasWorkshop = enriched->hasWorkshop;
                 }
             }

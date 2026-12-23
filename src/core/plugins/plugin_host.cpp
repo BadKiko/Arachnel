@@ -7,6 +7,7 @@
 #include "plugin_api.h"
 #include "plugin_catalog_json.h"
 #include "plugin_urls.h"
+#include "plugin_value_detach.h"
 #include "plugin_version.h"
 
 #include <QCoreApplication>
@@ -587,9 +588,9 @@ bool PluginHost::loadPluginDir(const QString& dirPath)
     }
 
     SourcePluginInfo info;
-    info.id = loaded->instance->id();
-    info.name = loaded->instance->name();
-    info.description = loaded->instance->description();
+    info.id = detachedCopy(loaded->instance->id());
+    info.name = detachedCopy(loaded->instance->name());
+    info.description = detachedCopy(loaded->instance->description());
     info.catalogUrl = manifest.value(QStringLiteral("catalogUrl")).toString();
     info.repositoryUrl = resolvePluginRepository(info.id, manifest);
     info.iconName = manifest.value(QStringLiteral("iconName")).toString(QStringLiteral("storefront"));
@@ -597,9 +598,10 @@ bool PluginHost::loadPluginDir(const QString& dirPath)
     info.isPlugin = true;
     // Prefer plugin.json version (CI bumps this); fall back to DLL if missing.
     const QString manifestVersion = manifest.value(QStringLiteral("version")).toString().trimmed();
-    info.pluginVersion = !manifestVersion.isEmpty() ? manifestVersion : loaded->instance->version();
+    info.pluginVersion = !manifestVersion.isEmpty() ? manifestVersion
+                                                    : detachedCopy(loaded->instance->version());
     info.pluginRootPath = dirPath;
-    info.capabilities = loaded->instance->capabilities();
+    info.capabilities = detachedCopy(loaded->instance->capabilities());
     info.apiVersion = exportedApi;
     loaded->info = info;
     loaded->apiVersion = exportedApi;
