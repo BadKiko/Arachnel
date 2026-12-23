@@ -46,12 +46,15 @@ struct CrashReportData {
 
 QString logDirectory();
 QString runLogPath();
+QString runLogBackupPath();
 QString crashLogPath();
 QString latestCrashReportPath();
 QString pendingCrashMarkerPath();
 QString latestCrashDumpPath();
 
 void appendToFile(const QString& path, const QString& text);
+void appendToRunLog(const QString& text);
+void rotateRunLog();
 void writeTextFile(const QString& path, const QString& text);
 QString readTextFile(const QString& path);
 QString readPendingField(const QString& key);

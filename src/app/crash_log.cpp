@@ -204,7 +204,7 @@ void logBreadcrumb(const QString& where, const QString& detail)
     {
         QMutexLocker lock(&g_logMutex);
         rememberBreadcrumb(line);
-        appendToFile(runLogPath(), QStringLiteral("[crumb] %1").arg(line));
+        appendToRunLog(QStringLiteral("[crumb] %1").arg(line));
         rememberRecentLine(QStringLiteral("[crumb] %1").arg(line));
     }
 }
