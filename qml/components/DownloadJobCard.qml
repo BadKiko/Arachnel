@@ -95,6 +95,10 @@ Item {
             if (entryId === root.detailsEntryId)
                 root.bumpCover()
         }
+        function onCatalogCoverChanged(entryId) {
+            if (entryId === root.detailsEntryId)
+                root.bumpCover()
+        }
     }
 
     Connections {
