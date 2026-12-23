@@ -2,6 +2,7 @@
 #include "install_analyzer.h"
 #include "torrent_metadata_fetcher.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -65,6 +66,13 @@ void InstallKindProbeService::shutdown()
     m_pool.waitForDone();
 }
 
+bool InstallKindProbeService::failedRecently(const QString& hashKey) const
+{
+    const auto it = m_failedAtMs.constFind(hashKey);
+    return it != m_failedAtMs.constEnd()
+        && QDateTime::currentMSecsSinceEpoch() - it.value() < kRetryFailedAfterMs;
+}
+
 std::optional<InstallKind> InstallKindProbeService::cachedKindForMagnet(
     const QString& magnetUri) const
 {
@@ -109,6 +117,11 @@ void InstallKindProbeService::queueCatalog(const QString& sourceId,
             return;
         if (m_cacheByHash.contains(hashKey))
             return;
+        // Still takes a slot, or every refresh would reach deeper and grow the queue.
+        if (failedRecently(hashKey)) {
+            ++enqueued;
+            return;
+        }
 
         ProbeTask task;
         task.entryId = entry.id;
@@ -195,18 +208,17 @@ void InstallKindProbeService::pumpQueue()
 
         // `this` and the session outlive the worker: shutdown() waits for the pool.
         m_pool.start([this, session = m_probeSession.get(), task]() {
-            QStringList fileNames;
-            if (const std::optional<QStringList> fetched = session->fetchFileNames(task.magnetUri))
-                fileNames = *fetched;
+            const ProbeResult result = session->probe(task.magnetUri);
 
             QMetaObject::invokeMethod(
-                this, [this, task, fileNames]() { finishTask(task, fileNames); },
+                this, [this, task, result]() { finishTask(task, result.fileNames, result.conclusive); },
                 Qt::QueuedConnection);
         });
     }
 }
 
-void InstallKindProbeService::finishTask(const ProbeTask& task, const QStringList& fileNames)
+void InstallKindProbeService::finishTask(const ProbeTask& task, const QStringList& fileNames,
+                                         bool conclusive)
 {
     if (m_shutDown)
         return;
@@ -223,9 +235,12 @@ void InstallKindProbeService::finishTask(const ProbeTask& task, const QStringLis
     }
 
     if (resolved) {
+        m_failedAtMs.remove(task.hashKey);
         m_cacheByHash.insert(task.hashKey, kind);
         m_persistTimer->start();
         emit installKindResolved(task.entryId, kind);
+    } else if (conclusive) {
+        m_failedAtMs.insert(task.hashKey, QDateTime::currentMSecsSinceEpoch());
     }
 
     pumpQueue();

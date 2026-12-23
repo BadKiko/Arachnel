@@ -53,7 +53,8 @@ private:
 
     void enqueueTask(ProbeTask task, bool front = false);
     void pumpQueue();
-    void finishTask(const ProbeTask& task, const QStringList& fileNames);
+    void finishTask(const ProbeTask& task, const QStringList& fileNames, bool conclusive);
+    bool failedRecently(const QString& hashKey) const;
     void persistCache() const;
     void loadCache();
 
@@ -62,6 +63,7 @@ private:
     QSet<QString> m_queuedHashes;
     QSet<QString> m_inFlightHashes;
     QHash<QString, InstallKind> m_cacheByHash;
+    QHash<QString, qint64> m_failedAtMs; // this run only
     std::unique_ptr<MagnetProbeSession> m_probeSession;
     QThreadPool m_pool; // own pool, so shutdown() waits for probes only
     bool m_shutDown = false;
@@ -70,6 +72,7 @@ private:
     QTimer* m_persistTimer = nullptr;
 
     static constexpr int kMaxConcurrent = 1;
+    static constexpr qint64 kRetryFailedAfterMs = 6 * 60 * 60 * 1000;
 };
 
 } // namespace arachnel::core
