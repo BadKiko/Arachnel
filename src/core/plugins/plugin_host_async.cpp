@@ -3,6 +3,7 @@
 #include "crash_log.h"
 #include "catalog_types.h"
 #include "plugin_api.h"
+#include "plugin_value_detach.h"
 #include "plugin_version.h"
 
 #include <QCoreApplication>
@@ -81,7 +82,7 @@ void PluginHost::runInstallAsync(ISourcePlugin* plugin, const InstallContext& ct
     }
 
     QFuture<void> future = QtConcurrent::run([plugin, ctx, callback]() {
-        const InstallResult result = plugin->installFromDownload(ctx);
+        const InstallResult result = detachedCopy(plugin->installFromDownload(ctx));
         QObject* app = QCoreApplication::instance();
         if (!app) {
             callback(result);
@@ -104,7 +105,7 @@ void PluginHost::runAddonInstallAsync(ISourcePlugin* plugin, const AddonInstallC
     }
 
     QFuture<void> future = QtConcurrent::run([plugin, ctx, callback]() {
-        const InstallResult result = plugin->installAddonFromDownload(ctx);
+        const InstallResult result = detachedCopy(plugin->installAddonFromDownload(ctx));
         QObject* app = QCoreApplication::instance();
         if (!app) {
             callback(result);
@@ -133,12 +134,14 @@ void PluginHost::runOwnedDownloadAsync(ISourcePlugin* plugin, const InstallConte
                 return;
             QObject* app = QCoreApplication::instance();
             if (!app) {
-                onProgress(p);
+                onProgress(detachedCopy(p));
                 return;
             }
-            QTimer::singleShot(0, app, [onProgress, p]() { onProgress(p); });
+            QTimer::singleShot(0, app,
+                               [onProgress, copy = detachedCopy(p)]() { onProgress(copy); });
         };
-        const InstallResult result = plugin->startOwnedDownload(ctx, progressBridge);
+        const InstallResult result =
+            detachedCopy(plugin->startOwnedDownload(ctx, progressBridge));
         QObject* app = QCoreApplication::instance();
         if (!app) {
             if (onFinished)

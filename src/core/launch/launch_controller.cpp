@@ -6,6 +6,7 @@
 #include "install_heuristics.h"
 #include "online_fix_overlay.h"
 #include "plugin_host.h"
+#include "plugin_value_detach.h"
 #include "plugin_interface.h"
 #include "process_launcher.h"
 #include "process_tracker.h"
@@ -649,7 +650,7 @@ QVector<GameLaunchOption> LaunchController::availableLaunchOptions(const QString
 
     if (m_plugins) {
         if (ISourcePlugin* plugin = m_plugins->plugin(game->sourceId)) {
-            const auto opts = plugin->launchOptions(*game);
+            const auto opts = detachedCopy(plugin->launchOptions(*game));
             if (!opts.isEmpty())
                 return opts;
         }

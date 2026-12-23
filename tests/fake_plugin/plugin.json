@@ -1,0 +1,6 @@
+{
+  "id": "fake",
+  "name": "Fake source",
+  "library": "fake_plugin",
+  "apiVersion": 4
+}

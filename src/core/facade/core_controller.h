@@ -11,6 +11,7 @@
 #include "source_plugin_model.h"
 #include "app_updater.h"
 #include "plugin_catalog_service.h"
+#include "plugin_install_queue.h"
 
 #include <QObject>
 #include <QFuture>

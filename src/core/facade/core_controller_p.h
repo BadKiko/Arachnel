@@ -74,7 +74,9 @@
     void scheduleOfficialPluginAutoUpdate();
     void runOfficialPluginAutoUpdate();
     void finishOfficialPluginAutoUpdate();
-    bool installPluginArachInternal(const QUrl& fileUrl, bool quiet);
+    void setupPluginInstallQueue();
+    PluginInstallOutcome attemptPluginInstall(const PluginInstallRequest& request);
+    bool pluginCodeInUse() const;
 
     LibraryModel m_library;
     SourcePluginModel m_sources;
@@ -107,6 +109,9 @@
     SocialController* m_socialController = nullptr;
     AppUpdater* m_appUpdater = nullptr;
     PluginCatalogService* m_pluginCatalog = nullptr;
+    PluginInstallQueue* m_pluginInstalls = nullptr;
+    QStringList m_autoUpdatePluginIds;
+    bool m_autoUpdateDownloadsDone = false;
     bool m_autoUpdatingOfficialPlugins = false;
     int m_autoUpdatePluginSuccessCount = 0;
     bool m_pluginInstallBusy = false;

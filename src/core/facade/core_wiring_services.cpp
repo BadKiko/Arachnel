@@ -525,6 +525,7 @@ void CoreController::initializeServices()
         if (m_appUpdater)
             m_appUpdater->setIncludePreReleases(m_settings.includeAppPreReleases());
     });
+    setupPluginInstallQueue();
     m_pluginCatalog = new PluginCatalogService(this);
     connect(m_pluginCatalog, &PluginCatalogService::installFinished, this,
             [this](const QString& pluginId, bool ok, const QString& detail) {
@@ -535,23 +536,26 @@ void CoreController::initializeServices()
                     return;
                 }
                 // detail is temp .arach path on success from catalog service
+                const bool autoUpdate =
+                    m_autoUpdatingOfficialPlugins && m_autoUpdatePluginIds.contains(pluginId);
                 if (detail.endsWith(QStringLiteral(".arach"), Qt::CaseInsensitive)
                     || QFileInfo::exists(detail)) {
-                    if (installPluginArachInternal(QUrl::fromLocalFile(detail),
-                                                   m_autoUpdatingOfficialPlugins)) {
-                        QFile::remove(detail);
-                        if (m_autoUpdatingOfficialPlugins)
-                            ++m_autoUpdatePluginSuccessCount;
-                    }
-                } else if (!m_autoUpdatingOfficialPlugins) {
+                    PluginInstallRequest request;
+                    request.path = detail;
+                    request.pluginId = pluginId;
+                    request.ownsFile = true;
+                    request.autoUpdate = autoUpdate;
+                    request.userInitiated = !autoUpdate;
+                    m_pluginInstalls->enqueue(std::move(request));
+                } else if (!autoUpdate) {
                     showNotice(QCoreApplication::translate("Core", "Plugin installed: %1").arg(pluginId));
                 } else {
                     ++m_autoUpdatePluginSuccessCount;
                 }
             });
     connect(m_pluginCatalog, &PluginCatalogService::installQueueDrained, this, [this]() {
-        if (m_autoUpdatingOfficialPlugins)
-            finishOfficialPluginAutoUpdate();
+        m_autoUpdateDownloadsDone = true;
+        finishOfficialPluginAutoUpdate();
     });
     connect(m_appUpdater, &AppUpdater::updateCheckFinished, this,
             [this](bool available, const QString& latestVersion) {

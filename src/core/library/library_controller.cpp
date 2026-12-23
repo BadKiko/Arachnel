@@ -19,6 +19,7 @@
 #include "source_plugin_model.h"
 #include "steamless_service.h"
 #include "storage_library.h"
+#include "plugin_value_detach.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -203,7 +204,8 @@ QString LibraryController::computeDefaultExecutable(const LibraryGame& gameRef) 
     }
 
 
-    return defaultExe;
+    // May be a plugin literal, and the result is cached past an unload.
+    return detachedCopy(defaultExe);
 }
 
 const LibraryController::FsProbe& LibraryController::fsProbeFor(const QString& entryId,

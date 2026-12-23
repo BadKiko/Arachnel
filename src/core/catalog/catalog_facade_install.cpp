@@ -1,4 +1,5 @@
 #include "core_controller_impl.h"
+#include "plugin_value_detach.h"
 
 #include <QDebug>
 #include <QFile>
@@ -62,6 +63,8 @@ bool CoreController::clearApplicationData()
         m_httpSession->shutdown();
     if (m_torrentSession)
         m_torrentSession->shutdown();
+    if (m_pluginInstalls)
+        m_pluginInstalls->stop();
     if (m_pluginHost)
         m_pluginHost->shutdownPlugins();
 
@@ -456,7 +459,7 @@ bool CoreController::ensureCatalogAddons(const QString& entryId)
         if (ISourcePlugin* plugin = m_pluginHost ? m_pluginHost->plugin(sourceId) : nullptr) {
             if (m_pluginHost->pluginCatalogEntryLayoutTrusted(sourceId)) {
                 if (const auto enriched = plugin->entryById(resolved)) {
-                    addons = enriched->addons;
+                    addons = detachedCopy(enriched->addons);
                     hasWorkshop = enriched->hasWorkshop;
                 }
             }
@@ -568,6 +571,9 @@ void CoreController::prepareShutdown()
     if (m_prepareShutdownDone)
         return;
     m_prepareShutdownDone = true;
+
+    if (m_pluginInstalls)
+        m_pluginInstalls->stop();
 
     if (m_socialController)
         m_socialController->goOffline();

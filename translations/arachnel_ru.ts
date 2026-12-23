@@ -1758,6 +1758,14 @@
         <translation type="unfinished">Ошибка установки плагина: %1</translation>
     </message>
     <message>
+        <source>The plugin will be installed when current downloads finish</source>
+        <translation>Плагин установится, когда закончатся текущие загрузки</translation>
+    </message>
+    <message>
+        <source>Cannot unpack the plugin. Install unzip, bsdtar, python3 or 7z</source>
+        <translation>Не удалось распаковать плагин. Установите unzip, bsdtar, python3 или 7z</translation>
+    </message>
+    <message>
         <location filename="../src/core/plugins/plugin_host_packages.cpp" line="+45"/>
         <source>Invalid plugin file. Choose a plugin package (.arach)</source>
         <translation type="unfinished">Неверный файл плагина. Выберите пакет плагина (.arach)</translation>

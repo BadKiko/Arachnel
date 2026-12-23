@@ -2,6 +2,7 @@
 
 #include "install_heuristics.h"
 #include "plugin_host.h"
+#include "plugin_value_detach.h"
 
 #include <algorithm>
 
@@ -36,7 +37,7 @@ QVector<InstallAnalyzer::Candidate> InstallAnalyzer::collectDownloadCandidates(
         Candidate candidate;
         candidate.pluginId = pluginId;
         candidate.plugin = plugin;
-        candidate.analysis = plugin->analyzeDownload(ctx);
+        candidate.analysis = detachedCopy(plugin->analyzeDownload(ctx));
         candidates.append(candidate);
     }
 
@@ -67,7 +68,7 @@ QVector<InstallAnalyzer::Candidate> InstallAnalyzer::collectFileNameCandidates(
         Candidate candidate;
         candidate.pluginId = pluginId;
         candidate.plugin = plugin;
-        candidate.analysis = plugin->analyzeFileNames(fileNames);
+        candidate.analysis = detachedCopy(plugin->analyzeFileNames(fileNames));
         candidates.append(candidate);
     }
 

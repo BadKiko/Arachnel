@@ -73,6 +73,7 @@ set(ARACHNEL_APP_SOURCES
     src/core/plugins/plugin_host.cpp
     src/core/plugins/plugin_host_async.cpp
     src/core/plugins/plugin_host_packages.cpp
+    src/core/plugins/plugin_install_queue.cpp
     src/core/plugins/plugin_catalog_service.cpp
     src/core/runtime/runtime_manifest_probe.cpp
     src/core/runtime/runtime_depot_catalog.cpp

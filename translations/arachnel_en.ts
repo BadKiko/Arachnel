@@ -1735,6 +1735,14 @@
         <translation>Plugin install failed: %1</translation>
     </message>
     <message>
+        <source>The plugin will be installed when current downloads finish</source>
+        <translation>The plugin will be installed when current downloads finish</translation>
+    </message>
+    <message>
+        <source>Cannot unpack the plugin. Install unzip, bsdtar, python3 or 7z</source>
+        <translation>Cannot unpack the plugin. Install unzip, bsdtar, python3 or 7z</translation>
+    </message>
+    <message>
         <location line="+40"/>
         <source>Plugin removed</source>
         <translation>Plugin removed</translation>
