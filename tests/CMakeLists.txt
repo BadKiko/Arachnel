@@ -1,0 +1,48 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+include(${PROJECT_SOURCE_DIR}/cmake/ArachnelPluginSdk.cmake)
+arachnel_plugin_sdk_init(${PROJECT_SOURCE_DIR})
+target_link_libraries(arachnel_plugin_sdk PUBLIC Qt6::Concurrent)
+
+add_library(fake_plugin MODULE fake_plugin/fake_plugin.cpp)
+# The SDK export file is pulled in explicitly so the version symbol is not dropped.
+target_sources(fake_plugin PRIVATE ${PROJECT_SOURCE_DIR}/src/core/plugins/plugin_api.cpp)
+target_link_libraries(fake_plugin PRIVATE arachnel_plugin_sdk)
+if(WIN32)
+    set_target_properties(fake_plugin PROPERTIES PREFIX "")
+endif()
+
+set(_core ${PROJECT_SOURCE_DIR}/src/core)
+
+function(arachnel_add_test name)
+    qt_add_executable(${name} ${name}.cpp ${ARGN})
+    target_include_directories(${name} PRIVATE ${ARACHNEL_CORE_INCLUDE_DIRS})
+    target_link_libraries(${name} PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+arachnel_add_test(test_plugin_install_queue ${_core}/plugins/plugin_install_queue.cpp)
+arachnel_add_test(test_plugin_archive_tools)
+
+arachnel_add_test(test_plugin_host
+    ${_core}/plugins/plugin_host.cpp
+    ${_core}/plugins/plugin_host_async.cpp
+    ${_core}/plugins/plugin_host_packages.cpp
+    ${_core}/plugins/plugin_catalog_json.cpp
+    ${_core}/plugins/plugin_version.cpp
+    ${_core}/catalog/catalog_disk_cache.cpp
+    ${_core}/catalog/catalog_parser.cpp
+    ${_core}/catalog/catalog_types.cpp
+    ${_core}/catalog/catalog_genre_normalize.cpp
+    ${_core}/install/install_kind.cpp
+    ${_core}/install/install_analysis.cpp
+    ${_core}/install/install_heuristics.cpp
+    ${_core}/util/file_utils.cpp
+)
+target_link_libraries(test_plugin_host PRIVATE Qt6::Gui Qt6::Network Qt6::Concurrent)
+target_compile_definitions(test_plugin_host PRIVATE
+    FAKE_PLUGIN_FILE="$<TARGET_FILE:fake_plugin>"
+    FAKE_PLUGIN_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/fake_plugin/plugin.json"
+    CMAKE_PROGRAM="${CMAKE_COMMAND}"
+)
+add_dependencies(test_plugin_host fake_plugin)
