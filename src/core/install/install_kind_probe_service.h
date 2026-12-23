@@ -8,12 +8,16 @@
 #include <QQueue>
 #include <QSet>
 #include <QString>
+#include <QThreadPool>
+
+#include <memory>
 
 class QTimer;
 
 namespace arachnel::core {
 
 class InstallAnalyzer;
+class MagnetProbeSession;
 
 class InstallKindProbeService : public QObject
 {
@@ -21,6 +25,7 @@ class InstallKindProbeService : public QObject
 
 public:
     explicit InstallKindProbeService(InstallAnalyzer* analyzer, QObject* parent = nullptr);
+    ~InstallKindProbeService() override;
 
     std::optional<InstallKind> cachedKindForMagnet(const QString& magnetUri) const;
     void applyCachedKinds(QVector<CatalogEntry>& entries) const;
@@ -31,6 +36,9 @@ public:
                          const QString& magnetUri);
 
     void setBackgroundProbesEnabled(bool enabled);
+
+    // Cancels probes and waits for the worker; nothing runs afterwards.
+    void shutdown();
 
 signals:
     void installKindResolved(const QString& entryId, InstallKind kind);
@@ -45,6 +53,7 @@ private:
 
     void enqueueTask(ProbeTask task, bool front = false);
     void pumpQueue();
+    void finishTask(const ProbeTask& task, const QStringList& fileNames);
     void persistCache() const;
     void loadCache();
 
@@ -53,6 +62,9 @@ private:
     QSet<QString> m_queuedHashes;
     QSet<QString> m_inFlightHashes;
     QHash<QString, InstallKind> m_cacheByHash;
+    std::unique_ptr<MagnetProbeSession> m_probeSession;
+    QThreadPool m_pool; // own pool, so shutdown() waits for probes only
+    bool m_shutDown = false;
     int m_activeTasks = 0;
     bool m_probesEnabled = true;
     QTimer* m_persistTimer = nullptr;
