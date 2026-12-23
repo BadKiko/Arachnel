@@ -70,9 +70,27 @@ MD.ElevationRectangle {
         return v
     }
 
+    readonly property string entryId: root.group.entryId ?? ""
+    property int entryRevision: 0
+
+    // entryDetails() is costly and not reactive: refresh on signals, not on progress ticks.
     readonly property var entryInfo: {
-        const id = root.group.entryId ?? ""
-        return id.length ? Core.entryDetails(id) : ({})
+        root.entryRevision
+        return root.entryId.length ? Core.entryDetails(root.entryId) : ({})
+    }
+
+    Connections {
+        target: Core
+        function onEntryMetadataChanged(entryId) {
+            if (entryId === root.entryId)
+                root.entryRevision++
+        }
+        function onCatalogLoadingChanged() { root.entryRevision++ }
+    }
+
+    Connections {
+        target: Core.library
+        function onLibraryChanged() { root.entryRevision++ }
     }
 
     readonly property real catalogTotalBytes: root.parseSizeLabelBytes(root.entryInfo.sizeLabel ?? "")
@@ -217,11 +235,14 @@ MD.ElevationRectangle {
             }
 
             Repeater {
-                model: root.addons
+                // A count, not the array: the array is new on every tick and would rebuild the rows.
+                model: root.hasAddons && root.expanded ? root.addons.length : 0
 
                 ColumnLayout {
-                    required property var modelData
+                    id: addonDelegate
                     required property int index
+                    // Empty for a moment when the array shrinks, before the row is destroyed.
+                    readonly property var job: root.addons[index] ?? ({})
                     Layout.fillWidth: true
                     spacing: 0
 
@@ -230,18 +251,18 @@ MD.ElevationRectangle {
                         embedded: true
                         compact: true
                         addonRow: true
-                        jobId: modelData.jobId ?? ""
-                        title: root.addonTitle(modelData)
-                        kindLabel: modelData.kindLabel ?? ""
-                        status: modelData.status ?? ""
-                        statusLabel: modelData.statusLabel ?? ""
-                        progress: modelData.progress ?? 0
-                        bytesDownloaded: modelData.bytesDownloaded ?? 0
-                        totalBytes: modelData.totalBytes ?? 0
-                        detail: modelData.detail ?? ""
-                        coverUrl: modelData.coverUrl ?? ""
-                        entryId: modelData.entryId ?? ""
-                        parentEntryId: modelData.parentEntryId ?? root.group.entryId ?? ""
+                        jobId: addonDelegate.job.jobId ?? ""
+                        title: root.addonTitle(addonDelegate.job)
+                        kindLabel: addonDelegate.job.kindLabel ?? ""
+                        status: addonDelegate.job.status ?? ""
+                        statusLabel: addonDelegate.job.statusLabel ?? ""
+                        progress: addonDelegate.job.progress ?? 0
+                        bytesDownloaded: addonDelegate.job.bytesDownloaded ?? 0
+                        totalBytes: addonDelegate.job.totalBytes ?? 0
+                        detail: addonDelegate.job.detail ?? ""
+                        coverUrl: addonDelegate.job.coverUrl ?? ""
+                        entryId: addonDelegate.job.entryId ?? ""
+                        parentEntryId: addonDelegate.job.parentEntryId ?? root.group.entryId ?? ""
                         onOpenDetails: function (entryId) { root.openDetails(entryId) }
                     }
 
@@ -249,7 +270,7 @@ MD.ElevationRectangle {
                         Layout.fillWidth: true
                         Layout.topMargin: MD.Token.spacing.small
                         Layout.preferredHeight: 1
-                        visible: index < root.addons.length - 1
+                        visible: addonDelegate.index < root.addons.length - 1
                         color: MD.Util.transparent(MD.Token.color.outline_variant, 0.65)
                     }
                 }
