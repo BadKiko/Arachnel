@@ -849,8 +849,9 @@ void qtMessageHandler(QtMsgType type, const QMessageLogContext& context, const Q
 
     QString fullLine = line;
     if (context.file && context.line > 0) {
-        fullLine += QStringLiteral(" (%1:%2)").arg(QString::fromLocal8Bit(context.file),
-                                                     context.line);
+        fullLine += QStringLiteral(" (%1:%2)")
+                        .arg(QString::fromLocal8Bit(context.file))
+                        .arg(context.line);
     }
     if (context.function && context.function[0] != '\0') {
         fullLine += QStringLiteral(" in %1()").arg(QString::fromLocal8Bit(context.function));
