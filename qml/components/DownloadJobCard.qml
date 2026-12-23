@@ -300,6 +300,13 @@ Item {
         return ""
     }
 
+    // A reused row can switch jobs: the old job's samples would give a bogus speed.
+    onJobIdChanged: {
+        _lastBytesSample = 0
+        _lastBytesAtMs = 0
+        estimatedRateBps = 0
+    }
+
     onBytesDownloadedChanged: {
         if (root.isPaused)
             return
