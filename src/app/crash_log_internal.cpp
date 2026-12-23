@@ -48,6 +48,7 @@ DWORD g_mainThreadId = 0;
 #endif
 
 constexpr int kRecentLogLines = 200;
+constexpr qint64 kMaxRunLogBytes = 5 * 1024 * 1024;
 constexpr int kBreadcrumbLines = 48;
 
 constexpr const char* kGithubIssuesNew =
@@ -67,6 +68,11 @@ QString logDirectory()
 QString runLogPath()
 {
     return logDirectory() + QStringLiteral("/run.log");
+}
+
+QString runLogBackupPath()
+{
+    return logDirectory() + QStringLiteral("/run.log.1");
 }
 
 QString crashLogPath()
@@ -94,6 +100,51 @@ void appendToFile(const QString& path, const QString& text)
     stream << text;
     if (!text.endsWith(QLatin1Char('\n')))
         stream << QLatin1Char('\n');
+}
+
+// Caller must hold g_logMutex.
+void rotateRunLog()
+{
+    if (g_isCrashDialogProcess)
+        return;
+
+    const QFileInfo info(runLogPath());
+    if (!info.exists() || info.size() < kMaxRunLogBytes)
+        return;
+
+    const QString backupPath = runLogBackupPath();
+    QFile::remove(backupPath);
+    if (!QFile::rename(runLogPath(), backupPath))
+        return;
+
+    if (QFileInfo(backupPath).size() <= 2 * kMaxRunLogBytes)
+        return;
+
+    QFile backup(backupPath);
+    if (!backup.open(QIODevice::ReadWrite))
+        return;
+    if (!backup.seek(backup.size() - kMaxRunLogBytes)) {
+        backup.close();
+        return;
+    }
+    QByteArray tail = backup.read(kMaxRunLogBytes);
+    backup.close();
+
+    const qsizetype newline = tail.indexOf('\n');
+    if (newline < 0)
+        tail.clear();
+    else
+        tail.remove(0, newline + 1);
+
+    if (!backup.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    backup.write(tail);
+}
+
+void appendToRunLog(const QString& text)
+{
+    rotateRunLog();
+    appendToFile(runLogPath(), text);
 }
 
 void writeTextFile(const QString& path, const QString& text)
@@ -151,7 +202,7 @@ void rememberBreadcrumb(const QString& line)
 void writeLine(const QString& line, bool toStderr)
 {
     QMutexLocker lock(&g_logMutex);
-    appendToFile(runLogPath(), line);
+    appendToRunLog(line);
     rememberRecentLine(line);
     if (toStderr) {
         fprintf(stderr, "%s\n", qPrintable(line));
@@ -214,6 +265,7 @@ void logCrashLines(const CrashReportData& report)
         QStringLiteral("[%1] CRASH: %2").arg(stamp, report.summary);
 
     QMutexLocker lock(&g_logMutex);
+    // Crash paths may run with the process already broken; append without rotating.
     appendToFile(runLogPath(), headline);
     appendToFile(crashLogPath(), headline);
     appendToFile(runLogPath(), report.details);
@@ -797,8 +849,9 @@ void qtMessageHandler(QtMsgType type, const QMessageLogContext& context, const Q
 
     QString fullLine = line;
     if (context.file && context.line > 0) {
-        fullLine += QStringLiteral(" (%1:%2)").arg(QString::fromLocal8Bit(context.file),
-                                                     context.line);
+        fullLine += QStringLiteral(" (%1:%2)")
+                        .arg(QString::fromLocal8Bit(context.file))
+                        .arg(context.line);
     }
     if (context.function && context.function[0] != '\0') {
         fullLine += QStringLiteral(" in %1()").arg(QString::fromLocal8Bit(context.function));
