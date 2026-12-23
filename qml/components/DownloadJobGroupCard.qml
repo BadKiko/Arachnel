@@ -70,9 +70,27 @@ MD.ElevationRectangle {
         return v
     }
 
+    readonly property string entryId: root.group.entryId ?? ""
+    property int entryRevision: 0
+
+    // entryDetails() is costly and not reactive: refresh on signals, not on progress ticks.
     readonly property var entryInfo: {
-        const id = root.group.entryId ?? ""
-        return id.length ? Core.entryDetails(id) : ({})
+        root.entryRevision
+        return root.entryId.length ? Core.entryDetails(root.entryId) : ({})
+    }
+
+    Connections {
+        target: Core
+        function onEntryMetadataChanged(entryId) {
+            if (entryId === root.entryId)
+                root.entryRevision++
+        }
+        function onCatalogLoadingChanged() { root.entryRevision++ }
+    }
+
+    Connections {
+        target: Core.library
+        function onLibraryChanged() { root.entryRevision++ }
     }
 
     readonly property real catalogTotalBytes: root.parseSizeLabelBytes(root.entryInfo.sizeLabel ?? "")

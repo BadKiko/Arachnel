@@ -67,8 +67,7 @@ Item {
 
     function bumpCover() {
         root.coverRevision++
-        if (!root.displayCoverUrl.length)
-            coverTimer.restart()
+        coverTimer.restart()
     }
 
     Timer {
@@ -78,8 +77,9 @@ Item {
     }
 
     Component.onCompleted: coverTimer.start()
-    onDetailsEntryIdChanged: root.bumpCover()
-    onCoverUrlChanged: root.bumpCover()
+    // Both can fire while displayCoverUrl is evaluating: only defer, never touch it here.
+    onDetailsEntryIdChanged: coverTimer.restart()
+    onCoverUrlChanged: coverTimer.restart()
     onVisibleChanged: {
         if (visible)
             root.bumpCover()
@@ -346,7 +346,7 @@ Item {
         }
     }
 
-    implicitWidth: embedded ? (parent ? parent.width : implicitWidth) : implicitWidth
+    implicitWidth: content.implicitWidth + (embedded ? 0 : 2 * MD.Token.spacing.large)
     implicitHeight: content.implicitHeight + (embedded ? 0 : 2 * MD.Token.spacing.large)
 
     MD.ElevationRectangle {
@@ -365,6 +365,7 @@ Item {
         anchors.margins: root.embedded
                          ? (root.compact ? MD.Token.spacing.small : 0)
                          : MD.Token.spacing.large
+        implicitWidth: row.implicitWidth
         implicitHeight: row.implicitHeight
 
         RowLayout {
