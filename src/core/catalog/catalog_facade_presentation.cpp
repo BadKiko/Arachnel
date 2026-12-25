@@ -1,10 +1,20 @@
 #include "core_controller_impl.h"
 
 #include "catalog_genre_normalize.h"
+#include "steam_tag_service.h"
+#include "game_quality_service.h"
+#include "crash_log.h"
 
 #include <QUrl>
+#include <QCoreApplication>
 #include <QDate>
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QWriteLocker>
+#include <QHash>
+#include <QSet>
+
+#include <algorithm>
 
 namespace arachnel::core {
 
@@ -150,7 +160,8 @@ void CoreController::applyCachedMetadata(CatalogEntry& entry) const
     const GameMetadata metadata = m_metadataService->metadataForTitle(entry.title);
     if (!metadata.steamAppId.isEmpty() && entry.steamAppId.isEmpty())
         entry.steamAppId = metadata.steamAppId;
-    if (metadata.recommendationsTotal > 0)
+    // Store review counts (SteamTagService) win; per-game numbers differ slightly.
+    if (metadata.recommendationsTotal > 0 && entry.reviewRating == 0)
         entry.recommendationsTotal = metadata.recommendationsTotal;
     if (metadata.metacriticScore > 0)
         entry.metacriticScore = metadata.metacriticScore;
@@ -197,7 +208,8 @@ void CoreController::applyMetadataToEntry(CatalogEntry& entry,
         entry.trailerThumbnailUrl = metadata.trailerThumbnailUrl;
     if (!metadata.screenshotUrls.isEmpty())
         entry.screenshotUrls = metadata.screenshotUrls;
-    if (metadata.recommendationsTotal > 0)
+    // Store review counts (SteamTagService) win; per-game numbers differ slightly.
+    if (metadata.recommendationsTotal > 0 && entry.reviewRating == 0)
         entry.recommendationsTotal = metadata.recommendationsTotal;
     if (metadata.metacriticScore > 0)
         entry.metacriticScore = metadata.metacriticScore;
@@ -216,10 +228,10 @@ void CoreController::applyMetadataToEntry(CatalogEntry& entry,
         entry.currentPlayers = metadata.currentPlayers;
         entry.playersFetchedAt = metadata.playersFetchedAt;
     }
-    const quint32 existingGenreBits = entry.genreBits;
+    const quint64 existingGenreBits = catalogEntryGenreBits(entry);
     const quint8 existingPlay = entry.playModeMask;
     prepareCatalogEntry(entry);
-    entry.genreBits |= existingGenreBits;
+    setCatalogEntryGenreBits(entry, catalogEntryGenreBits(entry) | existingGenreBits);
     entry.playModeMask |= existingPlay;
     if (!metadata.description.isEmpty())
         entry.description = metadata.description;
@@ -473,7 +485,18 @@ QStringList CoreController::availableCatalogGenres() const
 
 QString CoreController::catalogGenreLabel(const QString& canonicalKey) const
 {
-    return genreDisplayLabel(canonicalKey);
+    // Filter values are Steam tag ids; plain curated keys still come from older settings.
+    if (canonicalKey == QLatin1String("quality"))
+        return QCoreApplication::translate("Core", "Quality pick");
+    bool numeric = false;
+    const int tagId = canonicalKey.toInt(&numeric);
+    if (!numeric)
+        return genreDisplayLabel(canonicalKey);
+    const QString name = m_steamTags ? m_steamTags->tagName(tagId) : QString();
+    if (!name.isEmpty())
+        return name;
+    const QString key = genreKeyForSteamTagId(tagId);
+    return key.isEmpty() ? canonicalKey : genreDisplayLabel(key);
 }
 
 QStringList CoreController::hiddenCatalogSourceIds() const
@@ -529,6 +552,122 @@ void CoreController::scheduleCatalogRefilter()
 {
     if (m_catalogFilters)
         m_catalogFilters->scheduleRefilter();
+}
+
+void CoreController::applySteamStoreData()
+{
+    if (!m_steamTags)
+        return;
+    QElapsedTimer timer;
+    timer.start();
+
+    // Tag counts, fetch queues and the quality list only move when new store data arrived;
+    // player-count updates (SteamSpy, every minute during a pass) skip that work.
+    const bool newStoreData = m_steamTags->revision() != m_appliedSteamRevision;
+    m_appliedSteamRevision = m_steamTags->revision();
+
+    QStringList appIds;
+    bool bitsChanged = false;
+    bool statsChanged = false;
+    QHash<int, int> tagCounts;
+    QSet<QString> seenApps; // sources share games: count each Steam app once
+    // A live count fetched when the game was opened beats the cached daily peak for an hour.
+    const qint64 liveCutoff = QDateTime::currentSecsSinceEpoch() - 3600;
+    {
+        QWriteLocker locker(&m_catalogCacheLock);
+        for (CatalogEntry& entry : m_catalogCache) {
+            if (entry.steamAppId.isEmpty())
+                continue;
+            if (newStoreData && !seenApps.contains(entry.steamAppId)) {
+                seenApps.insert(entry.steamAppId);
+                appIds.append(entry.steamAppId);
+                for (int tag : m_steamTags->tagIds(entry.steamAppId))
+                    ++tagCounts[tag];
+            }
+            const quint64 tagBits = m_steamTags->genreBits(entry.steamAppId);
+            const quint64 bits = catalogEntryGenreBits(entry);
+            if ((bits | tagBits) != bits) {
+                setCatalogEntryGenreBits(entry, bits | tagBits);
+                bitsChanged = true;
+            }
+            const SteamTagService::Reviews reviews = m_steamTags->reviews(entry.steamAppId);
+            if (reviews.count > 0) {
+                const auto ratingX100 = static_cast<quint16>(SteamTagService::ratingX100(reviews));
+                if (entry.recommendationsTotal != reviews.count || entry.reviewRating != ratingX100) {
+                    entry.recommendationsTotal = reviews.count;
+                    entry.reviewRating = ratingX100;
+                    statsChanged = true;
+                }
+            }
+            const int peak = m_steamTags->peakPlayers(entry.steamAppId);
+            if (peak >= 0 && entry.currentPlayers != peak && entry.playersFetchedAt < liveCutoff) {
+                entry.currentPlayers = peak;
+                statsChanged = true;
+            }
+        }
+    }
+
+    if (m_catalogFilters) {
+        if (newStoreData) {
+            QVector<QPair<int, int>> counts;
+            counts.reserve(tagCounts.size());
+            for (auto it = tagCounts.constBegin(); it != tagCounts.constEnd(); ++it)
+                counts.append({it.key(), it.value()});
+            std::sort(counts.begin(), counts.end(),
+                      [](const auto& a, const auto& b) { return a.second > b.second; });
+            m_catalogFilters->setTagCounts(std::move(counts));
+        }
+        if (bitsChanged) {
+            m_catalogFilters->invalidateTable(); // rows hold genre bits; rebuilt on next filter
+            m_catalogFilters->rebuildPresentGenresOnly();
+        }
+        // Re-filter only when what is on screen can change: an active tag filter (new tags or
+        // bits), or a sort by the numbers that just moved. Otherwise the grid stays untouched.
+        const int sort = m_catalog.sortMode();
+        const bool statSort = sort == CatalogModel::SortMostPopular
+            || sort == CatalogModel::SortBestRated || sort == CatalogModel::SortMostPlayed;
+        const bool tagFilter = !m_catalogFilters->genreFilter().isEmpty();
+        if ((tagFilter && (bitsChanged || newStoreData)) || (statSort && statsChanged))
+            m_catalogFilters->scheduleRefilter();
+    }
+
+    if (newStoreData) {
+        m_steamTags->fetchMissing(appIds);
+        // Quality needs achievements (one request per game): background-check the games with
+        // enough reviews for a meaningful score, most reviewed first. Others on page open.
+        if (m_gameQuality) {
+            QVector<QPair<int, QString>> reviewed;
+            for (const QString& appId : std::as_const(appIds)) {
+                const int count = m_steamTags->reviews(appId).count;
+                if (count >= 500)
+                    reviewed.append({count, appId});
+            }
+            std::sort(reviewed.begin(), reviewed.end(),
+                      [](const auto& a, const auto& b) { return a.first > b.first; });
+            QStringList ids;
+            ids.reserve(reviewed.size());
+            for (const auto& [count, appId] : std::as_const(reviewed))
+                ids.append(appId);
+            m_gameQuality->fetchMissing(ids);
+        }
+    }
+    m_steamTags->fetchPlayers();
+
+    const qint64 ms = timer.elapsed();
+    if (ms >= 16)
+        logDiagnostic(QStringLiteral("applySteamStoreData: %1ms storeData=%2 bits=%3 stats=%4")
+                          .arg(ms)
+                          .arg(newStoreData)
+                          .arg(bitsChanged)
+                          .arg(statsChanged));
+}
+
+QVariantMap CoreController::gameQuality(const QString& steamAppId)
+{
+    if (!m_gameQuality || steamAppId.isEmpty())
+        return {};
+    m_gameQuality->fetchNow(steamAppId);
+    return m_gameQuality->details(steamAppId);
 }
 
 void CoreController::rebuildAvailableCatalogGenres()

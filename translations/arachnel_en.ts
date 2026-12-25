@@ -347,6 +347,18 @@
         <source>Only games with add-ons</source>
         <translation>Only games with add-ons</translation>
     </message>
+    <message>
+        <source>Genres and tags</source>
+        <translation>Genres and tags</translation>
+    </message>
+    <message>
+        <source>Search all tags</source>
+        <translation>Search all tags</translation>
+    </message>
+    <message>
+        <source>No tags match</source>
+        <translation>No tags match</translation>
+    </message>
 </context>
 <context>
     <name>CatalogGameCard</name>
@@ -545,6 +557,18 @@
         <location line="+9"/>
         <source>Portable</source>
         <translation>Portable</translation>
+    </message>
+    <message>
+        <source>Most popular</source>
+        <translation>Most popular</translation>
+    </message>
+    <message>
+        <source>Best rated</source>
+        <translation>Best rated</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>Most played</translation>
     </message>
 </context>
 <context>
@@ -2567,6 +2591,170 @@
         <source>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</source>
         <translation>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</translation>
     </message>
+    <message>
+        <source>Metroidvania</source>
+        <translation>Metroidvania</translation>
+    </message>
+    <message>
+        <source>Souls-like</source>
+        <translation>Souls-like</translation>
+    </message>
+    <message>
+        <source>Hack and Slash</source>
+        <translation>Hack and Slash</translation>
+    </message>
+    <message>
+        <source>Beat &apos;em Up</source>
+        <translation>Beat &apos;em Up</translation>
+    </message>
+    <message>
+        <source>Shoot &apos;em Up</source>
+        <translation>Shoot &apos;em Up</translation>
+    </message>
+    <message>
+        <source>Stealth</source>
+        <translation>Stealth</translation>
+    </message>
+    <message>
+        <source>Battle Royale</source>
+        <translation>Battle Royale</translation>
+    </message>
+    <message>
+        <source>MOBA</source>
+        <translation>MOBA</translation>
+    </message>
+    <message>
+        <source>Rhythm</source>
+        <translation>Rhythm</translation>
+    </message>
+    <message>
+        <source>Party</source>
+        <translation>Party</translation>
+    </message>
+    <message>
+        <source>Tower Defense</source>
+        <translation>Tower Defense</translation>
+    </message>
+    <message>
+        <source>RTS</source>
+        <translation>RTS</translation>
+    </message>
+    <message>
+        <source>Turn-Based</source>
+        <translation>Turn-Based</translation>
+    </message>
+    <message>
+        <source>Tactical</source>
+        <translation>Tactical</translation>
+    </message>
+    <message>
+        <source>4X</source>
+        <translation>4X</translation>
+    </message>
+    <message>
+        <source>Grand Strategy</source>
+        <translation>Grand Strategy</translation>
+    </message>
+    <message>
+        <source>City Builder</source>
+        <translation>City Builder</translation>
+    </message>
+    <message>
+        <source>Colony Sim</source>
+        <translation>Colony Sim</translation>
+    </message>
+    <message>
+        <source>Management</source>
+        <translation>Management</translation>
+    </message>
+    <message>
+        <source>Automation</source>
+        <translation>Automation</translation>
+    </message>
+    <message>
+        <source>Crafting</source>
+        <translation>Crafting</translation>
+    </message>
+    <message>
+        <source>Sandbox</source>
+        <translation>Sandbox</translation>
+    </message>
+    <message>
+        <source>Farming Sim</source>
+        <translation>Farming Sim</translation>
+    </message>
+    <message>
+        <source>Life Sim</source>
+        <translation>Life Sim</translation>
+    </message>
+    <message>
+        <source>Dating Sim</source>
+        <translation>Dating Sim</translation>
+    </message>
+    <message>
+        <source>Point &amp; Click</source>
+        <translation>Point &amp; Click</translation>
+    </message>
+    <message>
+        <source>Walking Simulator</source>
+        <translation>Walking Simulator</translation>
+    </message>
+    <message>
+        <source>Story Rich</source>
+        <translation>Story Rich</translation>
+    </message>
+    <message>
+        <source>Mystery</source>
+        <translation>Mystery</translation>
+    </message>
+    <message>
+        <source>Sci-fi</source>
+        <translation>Sci-fi</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>Fantasy</translation>
+    </message>
+    <message>
+        <source>Post-apocalyptic</source>
+        <translation>Post-apocalyptic</translation>
+    </message>
+    <message>
+        <source>Cyberpunk</source>
+        <translation>Cyberpunk</translation>
+    </message>
+    <message>
+        <source>Anime</source>
+        <translation>Anime</translation>
+    </message>
+    <message>
+        <source>Pixel Graphics</source>
+        <translation>Pixel Graphics</translation>
+    </message>
+    <message>
+        <source>Cozy</source>
+        <translation>Cozy</translation>
+    </message>
+    <message>
+        <source>Arcade</source>
+        <translation>Arcade</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Idle</translation>
+    </message>
+    <message>
+        <source>Zombies</source>
+        <translation>Zombies</translation>
+    </message>
+    <message>
+        <source>Military</source>
+        <translation>Military</translation>
+    </message>
+    <message>
+        <source>Quality pick</source>
+        <translation>Quality pick</translation>
+    </message>
 </context>
 <context>
     <name>CrashReportDialog</name>
@@ -3231,6 +3419,90 @@
         <location line="-352"/>
         <source>More actions</source>
         <translation>More actions</translation>
+    </message>
+    <message>
+        <source>Quality</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <source>Excellent</source>
+        <translation>Excellent</translation>
+    </message>
+    <message>
+        <source>Great</source>
+        <translation>Great</translation>
+    </message>
+    <message>
+        <source>Good</source>
+        <translation>Good</translation>
+    </message>
+    <message>
+        <source>Mixed</source>
+        <translation>Mixed</translation>
+    </message>
+    <message>
+        <source>Weak</source>
+        <translation>Weak</translation>
+    </message>
+    <message>
+        <source>Out of 100, from Steam reviews, achievements and playtime.</source>
+        <translation>Out of 100, from Steam reviews, achievements and playtime.</translation>
+    </message>
+    <message>
+        <source>Player rating</source>
+        <translation>Player rating</translation>
+    </message>
+    <message>
+        <source>%1/100 - %2% positive of %3 reviews</source>
+        <translation>%1/100 - %2% positive of %3 reviews</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>Progress</translation>
+    </message>
+    <message>
+        <source>%1% of players started, half the achievements reached by %2%</source>
+        <translation>%1% of players started, half the achievements reached by %2%</translation>
+    </message>
+    <message>
+        <source>No achievements to measure</source>
+        <translation>No achievements to measure</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>Checking...</translation>
+    </message>
+    <message>
+        <source>Playtime</source>
+        <translation>Playtime</translation>
+    </message>
+    <message>
+        <source>Median %1 h, average %2 h</source>
+        <translation>Median %1 h, average %2 h</translation>
+    </message>
+    <message>
+        <source>Not available right now</source>
+        <translation>Not available right now</translation>
+    </message>
+    <message>
+        <source>Monetization</source>
+        <translation>Monetization</translation>
+    </message>
+    <message>
+        <source>In-app purchases (-8)</source>
+        <translation>In-app purchases (-8)</translation>
+    </message>
+    <message>
+        <source>No in-app purchases</source>
+        <translation>No in-app purchases</translation>
+    </message>
+    <message>
+        <source>A small group plays far more than most: possible grind or compulsion loop.</source>
+        <translation>A small group plays far more than most: possible grind or compulsion loop.</translation>
+    </message>
+    <message>
+        <source>Most players stop early.</source>
+        <translation>Most players stop early.</translation>
     </message>
 </context>
 <context>

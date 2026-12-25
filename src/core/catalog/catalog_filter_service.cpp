@@ -3,6 +3,8 @@
 #include "catalog_genre_normalize.h"
 #include "crash_log.h"
 #include "install_kind.h"
+#include "steam_tag_service.h"
+#include "game_quality_service.h"
 
 #include <QDate>
 #include <QElapsedTimer>
@@ -39,15 +41,34 @@ int CatalogFilterService::normalizePlayModeFilter(int filter)
     return 2;
 }
 
-quint32 CatalogFilterService::genreBitForFilter(const QString& genre) const
+QString CatalogFilterService::normalizeTagFilter(const QString& filter)
 {
-    const QString trimmed = genre.trimmed();
-    if (trimmed.isEmpty())
-        return 0;
-    quint32 bit = curatedGenreBit(trimmed);
-    if (bit)
-        return bit;
-    return curatedGenreBit(canonicalizeGenreToken(trimmed));
+    // The genre filter holds Steam tag ids ("1628,1667"); older settings hold one curated
+    // genre name ("RPG"), which maps to its Steam tag.
+    QStringList ids;
+    for (const QString& part : filter.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const QString token = part.trimmed();
+        if (token == QLatin1String("quality")) {
+            if (!ids.contains(token))
+                ids.append(token);
+            continue;
+        }
+        bool numeric = false;
+        int id = token.toInt(&numeric);
+        if (!numeric) {
+            const QString key = curatedGenreBit(token) ? token : canonicalizeGenreToken(token);
+            id = steamTagIdForGenreKey(key);
+        }
+        if (id > 0 && !ids.contains(QString::number(id)))
+            ids.append(QString::number(id));
+    }
+    return ids.join(QLatin1Char(','));
+}
+
+void CatalogFilterService::setTagCounts(QVector<QPair<int, int>> counts)
+{
+    m_tagCounts = std::move(counts);
+    refreshAvailableGenres();
 }
 
 quint8 CatalogFilterService::internSourceSlot(const QString& sourceId)
@@ -64,10 +85,19 @@ quint8 CatalogFilterService::internSourceSlot(const QString& sourceId)
 
 void CatalogFilterService::refreshAvailableGenres()
 {
-    QStringList genres = curatedGenreKeysFromBits(m_presentGenreBits);
-    const QString current = m_genreFilter.trimmed();
-    if (!current.isEmpty() && !genres.contains(current))
-        genres.prepend(current);
+    // Steam tags by game count, then curated genres that only came from source genres.
+    QStringList genres;
+    for (const auto& [tagId, count] : std::as_const(m_tagCounts))
+        genres.append(QString::number(tagId));
+    for (const QString& key : curatedGenreKeysFromBits(m_presentGenreBits)) {
+        const QString id = QString::number(steamTagIdForGenreKey(key));
+        if (id != QLatin1String("0") && !genres.contains(id))
+            genres.append(id);
+    }
+    for (const QString& id : m_genreFilter.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        if (!genres.contains(id))
+            genres.prepend(id);
+    }
     if (genres == m_availableGenres)
         return;
     m_availableGenres = std::move(genres);
@@ -125,8 +155,10 @@ bool CatalogFilterService::rowMatches(const CatalogFilterRow& row, const FilterS
     if (snap.hasAddonsFilter && (row.flags & kFilterFlagHasAddons) == 0)
         return false;
 
-    if (snap.genreBit && (row.genreBits & snap.genreBit) == 0)
-        return false;
+    for (const auto& tag : snap.tags) {
+        if ((row.genreBits & tag.genreBit) == 0 && !tag.apps.contains(row.steamAppId))
+            return false;
+    }
 
     if (snap.playModeFilter == 1) {
         if ((row.playModeMask & kPlayModeSingle) == 0 && row.playModeMask != 0)
@@ -151,7 +183,7 @@ struct FilterSoA {
     QVector<CatalogFilterRow> rows;
     QVector<CatalogSearchEntry> searchEntries;
     QStringList sourceIdsBySlot;
-    quint32 presentGenreBits = 0;
+    quint64 presentGenreBits = 0;
 };
 
 FilterSoA buildFilterSoA(const QVector<CatalogEntry>* cachePtr)
@@ -182,7 +214,7 @@ FilterSoA buildFilterSoA(const QVector<CatalogEntry>* cachePtr)
             slot = 31;
         }
         sourceSlotByRow[i] = slot;
-        out.presentGenreBits |= entry.genreBits;
+        out.presentGenreBits |= catalogEntryGenreBits(entry);
     }
 
     // Row + search-entry construction (tokenizing every title) is independent per entry.
@@ -237,12 +269,12 @@ void CatalogFilterService::invalidateTable()
 
 void CatalogFilterService::rebuildPresentGenresOnly()
 {
-    quint32 bits = 0;
+    quint64 bits = 0;
     auto scan = [&](QVector<CatalogEntry>* cachePtr) {
         if (!cachePtr)
             return;
         for (const CatalogEntry& entry : std::as_const(*cachePtr))
-            bits |= entry.genreBits;
+            bits |= catalogEntryGenreBits(entry);
     };
     if (m_cacheLock) {
         QReadLocker locker(m_cacheLock);
@@ -262,7 +294,7 @@ void CatalogFilterService::syncFilterRow(int cacheIndex)
         return;
     CatalogFilterRow row;
     CatalogSearchEntry searchEntry;
-    quint32 bits = 0;
+    quint64 bits = 0;
     bool inRange = false;
     if (m_cacheLock) {
         QWriteLocker locker(m_cacheLock);
@@ -278,7 +310,7 @@ void CatalogFilterService::syncFilterRow(int cacheIndex)
         const quint8 slot = internSourceSlot(entry.sourceId);
         row = catalogFilterRowFromEntry(entry, slot);
         searchEntry = CatalogSearchEntry::fromEntry(entry);
-        bits = entry.genreBits;
+        bits = catalogEntryGenreBits(entry);
         m_rows[cacheIndex] = row;
         m_searchEntries[cacheIndex] = std::move(searchEntry);
         inRange = true;
@@ -295,12 +327,12 @@ void CatalogFilterService::syncFilterRow(int cacheIndex)
         searchEntry = CatalogSearchEntry::fromEntry(entry);
         m_rows[cacheIndex] = row;
         m_searchEntries[cacheIndex] = std::move(searchEntry);
-        bits = entry.genreBits;
+        bits = catalogEntryGenreBits(entry);
         inRange = true;
     }
     if (!inRange)
         return;
-    const quint32 before = m_presentGenreBits;
+    const quint64 before = m_presentGenreBits;
     m_presentGenreBits |= bits;
     if (m_presentGenreBits != before)
         refreshAvailableGenres();
@@ -369,14 +401,26 @@ void CatalogFilterService::applyFilter(const QString& query)
     snap.sizeFilter = m_sizeFilter;
     snap.recencyFilter = m_recencyFilter;
     snap.hasAddonsFilter = m_hasAddonsFilter;
-    snap.genreBit = genreBitForFilter(m_genreFilter);
+    for (const QString& id : m_genreFilter.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        FilterSnapshot::TagCondition tag;
+        if (id == QLatin1String("quality")) {
+            if (m_gameQuality)
+                tag.apps = m_gameQuality->appsWithScoreAtLeast(GameQualityService::kQualityPickScore);
+            snap.tags.append(std::move(tag));
+            continue;
+        }
+        tag.genreBit = curatedGenreBit(genreKeyForSteamTagId(id.toInt()));
+        if (m_steamTags)
+            tag.apps = m_steamTags->appsWithTag(id.toInt());
+        snap.tags.append(std::move(tag));
+    }
     snap.playModeFilter = m_playModeFilter;
     snap.sortMode = m_model->sortMode();
     // Source mask is resolved on the worker after SoA slots are known.
     snap.sourceMask = 0;
     snap.checkSource = !m_hiddenSourceIds.isEmpty();
     snap.anySideFilter = m_typeFilter >= 0 || m_sizeFilter > 0 || m_recencyFilter > 0
-        || m_hasAddonsFilter || snap.genreBit != 0 || m_playModeFilter > 0 || snap.checkSource;
+        || m_hasAddonsFilter || !snap.tags.isEmpty() || m_playModeFilter > 0 || snap.checkSource;
 
     QVector<CatalogEntry>* cachePtr = m_cache;
     QReadWriteLock* lock = m_cacheLock;
@@ -442,7 +486,7 @@ void CatalogFilterService::applyFilter(const QString& query)
                 }
                 localSnap.anySideFilter = localSnap.typeFilter >= 0 || localSnap.sizeFilter > 0
                     || localSnap.recencyFilter > 0 || localSnap.hasAddonsFilter
-                    || localSnap.genreBit != 0 || localSnap.playModeFilter > 0
+                    || !localSnap.tags.isEmpty() || localSnap.playModeFilter > 0
                     || localSnap.checkSource;
             }
 
@@ -678,9 +722,7 @@ void CatalogFilterService::setHasAddonsFilter(bool enabled)
 
 void CatalogFilterService::setGenreFilter(const QString& genre)
 {
-    QString next = genre.trimmed();
-    if (!next.isEmpty() && genreBitForFilter(next) == 0)
-        next.clear();
+    const QString next = normalizeTagFilter(genre);
     if (m_genreFilter == next)
         return;
     m_genreFilter = next;
@@ -762,9 +804,7 @@ void CatalogFilterService::setFilters(int typeFilter, int sizeFilter, int recenc
     const int nextType = (typeFilter < -1 || typeFilter > 2) ? -1 : typeFilter;
     const int nextSize = qBound(0, sizeFilter, 4);
     const int nextRecency = qBound(0, recencyFilter, 4);
-    QString nextGenre = genreFilter.trimmed();
-    if (!nextGenre.isEmpty() && genreBitForFilter(nextGenre) == 0)
-        nextGenre.clear();
+    const QString nextGenre = normalizeTagFilter(genreFilter);
     const int nextPlay = normalizePlayModeFilter(playModeFilter);
     if (m_typeFilter == nextType && m_sizeFilter == nextSize && m_recencyFilter == nextRecency
         && m_hasAddonsFilter == hasAddonsFilter && m_genreFilter == nextGenre
@@ -790,9 +830,7 @@ void CatalogFilterService::applyPresentation(int sortMode, int typeFilter, int s
     const int nextType = (typeFilter < -1 || typeFilter > 2) ? -1 : typeFilter;
     const int nextSize = qBound(0, sizeFilter, 4);
     const int nextRecency = qBound(0, recencyFilter, 4);
-    QString nextGenre = genreFilter.trimmed();
-    if (!nextGenre.isEmpty() && genreBitForFilter(nextGenre) == 0)
-        nextGenre.clear();
+    const QString nextGenre = normalizeTagFilter(genreFilter);
     const int nextPlay = normalizePlayModeFilter(playModeFilter);
     const bool changed = m_typeFilter != nextType || m_sizeFilter != nextSize
         || m_recencyFilter != nextRecency || m_hasAddonsFilter != hasAddonsFilter

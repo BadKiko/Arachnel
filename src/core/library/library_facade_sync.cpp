@@ -393,6 +393,8 @@ void CoreController::repairLibraryTitles()
 
 void CoreController::onCatalogReady()
 {
+    m_appliedSteamRevision = 0; // new catalog rows: recount tags and queue their fetches
+    applySteamStoreData();
     repairLibraryTitles();
     const int updates = recalculateLibraryUpdates(false);
     if (m_catalogDiscovery)

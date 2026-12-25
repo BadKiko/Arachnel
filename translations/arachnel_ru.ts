@@ -316,6 +316,18 @@
         <translation type="unfinished">Поиск жанров</translation>
     </message>
     <message>
+        <source>Genres and tags</source>
+        <translation>Жанры и метки</translation>
+    </message>
+    <message>
+        <source>Search all tags</source>
+        <translation>Поиск по всем меткам</translation>
+    </message>
+    <message>
+        <source>No tags match</source>
+        <translation>Нет подходящих меток</translation>
+    </message>
+    <message>
         <location line="+165"/>
         <source>Clear all</source>
         <translation type="unfinished">Сбросить всё</translation>
@@ -467,6 +479,18 @@
         <location line="+4"/>
         <source>Smallest first</source>
         <translation type="unfinished">Сначала маленькие</translation>
+    </message>
+    <message>
+        <source>Most popular</source>
+        <translation>Самые популярные</translation>
+    </message>
+    <message>
+        <source>Best rated</source>
+        <translation>Лучшие отзывы</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>Больше всего игроков</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -2530,6 +2554,166 @@
         <translation>VR</translation>
     </message>
     <message>
+        <source>Metroidvania</source>
+        <translation>Метроидвания</translation>
+    </message>
+    <message>
+        <source>Souls-like</source>
+        <translation>Соулслайк</translation>
+    </message>
+    <message>
+        <source>Hack and Slash</source>
+        <translation>Слэшер</translation>
+    </message>
+    <message>
+        <source>Beat &apos;em Up</source>
+        <translation>Битемап</translation>
+    </message>
+    <message>
+        <source>Shoot &apos;em Up</source>
+        <translation>Шмап</translation>
+    </message>
+    <message>
+        <source>Stealth</source>
+        <translation>Стелс</translation>
+    </message>
+    <message>
+        <source>Battle Royale</source>
+        <translation>Королевская битва</translation>
+    </message>
+    <message>
+        <source>MOBA</source>
+        <translation>MOBA</translation>
+    </message>
+    <message>
+        <source>Rhythm</source>
+        <translation>Ритм</translation>
+    </message>
+    <message>
+        <source>Party</source>
+        <translation>Для компании</translation>
+    </message>
+    <message>
+        <source>Tower Defense</source>
+        <translation>Защита башен</translation>
+    </message>
+    <message>
+        <source>RTS</source>
+        <translation>RTS</translation>
+    </message>
+    <message>
+        <source>Turn-Based</source>
+        <translation>Пошаговые</translation>
+    </message>
+    <message>
+        <source>Tactical</source>
+        <translation>Тактика</translation>
+    </message>
+    <message>
+        <source>4X</source>
+        <translation>4X</translation>
+    </message>
+    <message>
+        <source>Grand Strategy</source>
+        <translation>Глобальная стратегия</translation>
+    </message>
+    <message>
+        <source>City Builder</source>
+        <translation>Градостроение</translation>
+    </message>
+    <message>
+        <source>Colony Sim</source>
+        <translation>Симулятор колонии</translation>
+    </message>
+    <message>
+        <source>Management</source>
+        <translation>Менеджмент</translation>
+    </message>
+    <message>
+        <source>Automation</source>
+        <translation>Автоматизация</translation>
+    </message>
+    <message>
+        <source>Crafting</source>
+        <translation>Крафтинг</translation>
+    </message>
+    <message>
+        <source>Sandbox</source>
+        <translation>Песочница</translation>
+    </message>
+    <message>
+        <source>Farming Sim</source>
+        <translation>Ферма</translation>
+    </message>
+    <message>
+        <source>Life Sim</source>
+        <translation>Симулятор жизни</translation>
+    </message>
+    <message>
+        <source>Dating Sim</source>
+        <translation>Симулятор свиданий</translation>
+    </message>
+    <message>
+        <source>Point &amp; Click</source>
+        <translation>Point &amp; Click</translation>
+    </message>
+    <message>
+        <source>Walking Simulator</source>
+        <translation>Симулятор ходьбы</translation>
+    </message>
+    <message>
+        <source>Story Rich</source>
+        <translation>Сюжетные</translation>
+    </message>
+    <message>
+        <source>Mystery</source>
+        <translation>Детектив</translation>
+    </message>
+    <message>
+        <source>Sci-fi</source>
+        <translation>Научная фантастика</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>Фэнтези</translation>
+    </message>
+    <message>
+        <source>Post-apocalyptic</source>
+        <translation>Постапокалипсис</translation>
+    </message>
+    <message>
+        <source>Cyberpunk</source>
+        <translation>Киберпанк</translation>
+    </message>
+    <message>
+        <source>Anime</source>
+        <translation>Аниме</translation>
+    </message>
+    <message>
+        <source>Pixel Graphics</source>
+        <translation>Пиксельная графика</translation>
+    </message>
+    <message>
+        <source>Cozy</source>
+        <translation>Уютные</translation>
+    </message>
+    <message>
+        <source>Arcade</source>
+        <translation>Аркады</translation>
+    </message>
+    <message>
+        <source>Idle</source>
+        <translation>Idle</translation>
+    </message>
+    <message>
+        <source>Zombies</source>
+        <translation>Зомби</translation>
+    </message>
+    <message>
+        <source>Military</source>
+        <translation>Военные</translation>
+    </message>
+    <message>
         <location filename="../src/core/launch/launch_facade.cpp" line="-33"/>
         <source>Launch log copied</source>
         <translation>Лог запуска скопирован</translation>
@@ -2569,6 +2753,10 @@
         <location filename="../src/core/runtime/proton_manager.cpp" line="+511"/>
         <source>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</source>
         <translation>Нормализован маркер Proton prefix %1 -&gt; %2 (бэкап: %3)</translation>
+    </message>
+    <message>
+        <source>Quality pick</source>
+        <translation>Выбор по качеству</translation>
     </message>
 </context>
 <context>
@@ -3235,6 +3423,90 @@
         <location line="-352"/>
         <source>More actions</source>
         <translation>Ещё действия</translation>
+    </message>
+    <message>
+        <source>Quality</source>
+        <translation>Качество</translation>
+    </message>
+    <message>
+        <source>Excellent</source>
+        <translation>Отлично</translation>
+    </message>
+    <message>
+        <source>Great</source>
+        <translation>Очень хорошо</translation>
+    </message>
+    <message>
+        <source>Good</source>
+        <translation>Хорошо</translation>
+    </message>
+    <message>
+        <source>Mixed</source>
+        <translation>Средне</translation>
+    </message>
+    <message>
+        <source>Weak</source>
+        <translation>Слабо</translation>
+    </message>
+    <message>
+        <source>Out of 100, from Steam reviews, achievements and playtime.</source>
+        <translation>Из 100, по отзывам Steam, достижениям и игровому времени.</translation>
+    </message>
+    <message>
+        <source>Player rating</source>
+        <translation>Оценка игроков</translation>
+    </message>
+    <message>
+        <source>%1/100 - %2% positive of %3 reviews</source>
+        <translation>%1/100 - %2% положительных из %3 обзоров</translation>
+    </message>
+    <message>
+        <source>Progress</source>
+        <translation>Прогресс</translation>
+    </message>
+    <message>
+        <source>%1% of players started, half the achievements reached by %2%</source>
+        <translation>%1% игроков начали, половину достижений получили %2%</translation>
+    </message>
+    <message>
+        <source>No achievements to measure</source>
+        <translation>Нет достижений для оценки</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>Проверка...</translation>
+    </message>
+    <message>
+        <source>Playtime</source>
+        <translation>Игровое время</translation>
+    </message>
+    <message>
+        <source>Median %1 h, average %2 h</source>
+        <translation>Медиана %1 ч, среднее %2 ч</translation>
+    </message>
+    <message>
+        <source>Not available right now</source>
+        <translation>Сейчас недоступно</translation>
+    </message>
+    <message>
+        <source>Monetization</source>
+        <translation>Монетизация</translation>
+    </message>
+    <message>
+        <source>In-app purchases (-8)</source>
+        <translation>Внутриигровые покупки (-8)</translation>
+    </message>
+    <message>
+        <source>No in-app purchases</source>
+        <translation>Без внутриигровых покупок</translation>
+    </message>
+    <message>
+        <source>A small group plays far more than most: possible grind or compulsion loop.</source>
+        <translation>Небольшая группа играет намного больше остальных: возможен гринд или навязчивая петля.</translation>
+    </message>
+    <message>
+        <source>Most players stop early.</source>
+        <translation>Большинство игроков бросают рано.</translation>
     </message>
 </context>
 <context>

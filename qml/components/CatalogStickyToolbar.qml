@@ -122,10 +122,15 @@ Item {
                 onClicked: Core.catalogHasAddonsFilter = false
             }
 
-            CatalogActiveChip {
-                visible: Core.catalogGenreFilter.length > 0
-                text: Core.catalogGenreLabel(Core.catalogGenreFilter)
-                onClicked: Core.catalogGenreFilter = ""
+            Repeater {
+                model: Core.catalogGenreFilter.length ? Core.catalogGenreFilter.split(",") : []
+
+                CatalogActiveChip {
+                    required property string modelData
+                    text: { void Core.availableCatalogGenres; return Core.catalogGenreLabel(modelData) }
+                    onClicked: Core.catalogGenreFilter = Core.catalogGenreFilter.split(",")
+                        .filter(id => id !== modelData).join(",")
+                }
             }
 
             CatalogActiveChip {
