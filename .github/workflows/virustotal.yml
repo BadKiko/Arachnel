@@ -96,6 +96,7 @@ jobs:
           VT_RELEASE_TAG: ${{ steps.tag.outputs.tag }}
           VT_BADGE_PATH: docs/badges/virustotal.json
           VT_FAIL_MALICIOUS_AT: "5"
+          VT_QUOTA_IS_WARNING: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: python3 scripts/ci/virustotal_scan.py
 
       - name: Commit badge
