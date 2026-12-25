@@ -99,6 +99,35 @@ function(arachnel_export_boost_for_libtorrent include_dir)
     message(STATUS "Boost include dir for libtorrent: ${include_dir}")
 endfunction()
 
+# MinGW frees a thread's emulated TLS before running thread_local destructors: heap corruption at exit.
+function(arachnel_patch_libtorrent_tls source_dir)
+    set(_file "${source_dir}/src/random.cpp")
+    file(READ "${_file}" _content)
+    string(REPLACE "\r\n" "\n" _content "${_content}")
+    set(_old [=[
+			thread_local static std::seed_seq seed({dev(), dev(), dev(), dev()});
+			thread_local static std::mt19937 rng(seed);
+]=])
+    set(_new [=[
+			// seed_seq stays a temporary: only trivially destructible objects may be thread_local
+			thread_local static std::mt19937 rng = [&] {
+				std::seed_seq seed({dev(), dev(), dev(), dev()});
+				return std::mt19937(seed);
+			}();
+]=])
+    string(FIND "${_content}" "${_new}" _patched)
+    if(NOT _patched EQUAL -1)
+        return()
+    endif()
+    string(FIND "${_content}" "${_old}" _found)
+    if(_found EQUAL -1)
+        message(FATAL_ERROR "libtorrent TLS patch does not match ${_file}; update it for this version")
+    endif()
+    string(REPLACE "${_old}" "${_new}" _content "${_content}")
+    file(WRITE "${_file}" "${_content}")
+    message(STATUS "libtorrent: patched thread_local seed in src/random.cpp")
+endfunction()
+
 function(arachnel_setup_libtorrent target)
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
@@ -154,6 +183,11 @@ function(arachnel_setup_libtorrent target)
 
     if(NOT TARGET torrent-rasterbar)
         message(FATAL_ERROR "libtorrent target torrent-rasterbar was not created")
+    endif()
+
+    if(MINGW)
+        get_target_property(_lt_source_dir torrent-rasterbar SOURCE_DIR)
+        arachnel_patch_libtorrent_tls("${_lt_source_dir}")
     endif()
 
     if(MINGW)
