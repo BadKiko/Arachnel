@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -22,9 +23,14 @@ from typing import Any
 VT_API = "https://www.virustotal.com/api/v3"
 RATE_SLEEP = 16.0  # ~4 req/min for free keys
 LARGE_FILE = 32 * 1024 * 1024
+QUOTA_BACKOFF = (60, 120, 240)
 
 
 class VtError(RuntimeError):
+    pass
+
+
+class VtQuotaError(VtError):
     pass
 
 
@@ -42,21 +48,32 @@ def request(
     data: bytes | None = None,
     headers: dict[str, str] | None = None,
     raw_url: str | None = None,
+    retry_quota: bool = True,
 ) -> dict[str, Any]:
     url = raw_url or f"{VT_API}{path}"
     hdrs = {"x-apikey": api_key(), "Accept": "application/json"}
     if headers:
         hdrs.update(headers)
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
-            body = resp.read()
-            if not body:
-                return {}
-            return json.loads(body.decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise VtError(f"VT {method} {url} -> HTTP {exc.code}: {detail}") from exc
+    attempts = len(QUOTA_BACKOFF) + 1 if retry_quota else 1
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                body = resp.read()
+                if not body:
+                    return {}
+                return json.loads(body.decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            if exc.code == 429:
+                if attempt < attempts - 1:
+                    wait = QUOTA_BACKOFF[attempt]
+                    print(f"VT quota exceeded (HTTP 429), waiting {wait}s before retry", flush=True)
+                    time.sleep(wait)
+                    continue
+                raise VtQuotaError(f"VT {method} {url} -> HTTP 429: {detail}") from exc
+            raise VtError(f"VT {method} {url} -> HTTP {exc.code}: {detail}") from exc
+    raise VtQuotaError(f"VT {method} {url} -> HTTP 429: quota retries exhausted")
 
 
 def sha256_file(path: Path) -> str:
@@ -67,9 +84,9 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def get_file_report(file_hash: str) -> dict[str, Any] | None:
+def get_file_report(file_hash: str, *, retry_quota: bool = True) -> dict[str, Any] | None:
     try:
-        return request("GET", f"/files/{file_hash}")
+        return request("GET", f"/files/{file_hash}", retry_quota=retry_quota)
     except VtError as exc:
         if "HTTP 404" in str(exc):
             return None
@@ -122,11 +139,13 @@ def upload_file(path: Path) -> str:
     return str(analysis_id)
 
 
-def wait_analysis(analysis_id: str, timeout_s: int = 600) -> dict[str, Any]:
+def wait_analysis(
+    analysis_id: str, timeout_s: int = 600, *, retry_quota: bool = True
+) -> dict[str, Any]:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         time.sleep(RATE_SLEEP)
-        data = request("GET", f"/analyses/{analysis_id}")
+        data = request("GET", f"/analyses/{analysis_id}", retry_quota=retry_quota)
         status = data.get("data", {}).get("attributes", {}).get("status")
         print(f"analysis {analysis_id[:24]}… status={status}", flush=True)
         if status == "completed":
@@ -167,12 +186,12 @@ def ensure_scanned(path: Path) -> tuple[str, dict[str, int], str]:
         # Refresh engines against this hash (cheap when already known).
         print(f"requesting rescan for {path.name}", flush=True)
         try:
-            rescan = request("POST", f"/files/{digest}/analyse")
+            rescan = request("POST", f"/files/{digest}/analyse", retry_quota=False)
             analysis_id = rescan.get("data", {}).get("id")
             if analysis_id:
-                wait_analysis(str(analysis_id))
+                wait_analysis(str(analysis_id), retry_quota=False)
                 time.sleep(RATE_SLEEP)
-                refreshed = get_file_report(digest)
+                refreshed = get_file_report(digest, retry_quota=False)
                 if refreshed:
                     report = refreshed
         except VtError as exc:
@@ -297,6 +316,10 @@ def append_release_body(tag: str, results: list[dict[str, Any]]) -> None:
     print(f"updated release body for {tag}", flush=True)
 
 
+def _is_versioned_name(name: str) -> bool:
+    return re.search(r"-\d+(?:\.\d+)+", name) is not None
+
+
 def collect_files() -> list[Path]:
     raw = os.environ.get("VT_FILES", "").strip()
     files: list[Path] = []
@@ -314,24 +337,48 @@ def collect_files() -> list[Path]:
     existing = [p for p in files if p.is_file()]
     if not existing:
         raise VtError(f"No files to scan (VT_FILES / VT_SCAN_DIR). got={files}")
-    return existing
+    seen: dict[str, Path] = {}
+    order: list[str] = []
+    for p in existing:
+        digest = sha256_file(p)
+        prev = seen.get(digest)
+        if prev is not None:
+            if _is_versioned_name(p.name) and not _is_versioned_name(prev.name):
+                print(f"skip duplicate {prev.name} (same sha256 as {p.name})", flush=True)
+                seen[digest] = p
+            else:
+                print(f"skip duplicate {p.name} (same sha256 as {prev.name})", flush=True)
+            continue
+        seen[digest] = p
+        order.append(digest)
+    return [seen[d] for d in order]
 
 
 def main() -> int:
     files = collect_files()
     results: list[dict[str, Any]] = []
-    for path in files:
-        digest, stats, link = ensure_scanned(path)
-        results.append(
-            {
-                "name": path.name,
-                "sha256": digest,
-                "stats": stats,
-                "link": link,
-            }
-        )
-        print(f"{path.name}: {stats} -> {link}", flush=True)
-        time.sleep(RATE_SLEEP)
+    try:
+        for path in files:
+            digest, stats, link = ensure_scanned(path)
+            results.append(
+                {
+                    "name": path.name,
+                    "sha256": digest,
+                    "stats": stats,
+                    "link": link,
+                }
+            )
+            print(f"{path.name}: {stats} -> {link}", flush=True)
+            time.sleep(RATE_SLEEP)
+    except VtQuotaError as exc:
+        if os.environ.get("VT_QUOTA_IS_WARNING") == "1":
+            print(
+                "::warning::VirusTotal scan skipped because of the API quota",
+                flush=True,
+            )
+            return 0
+        print(f"::error::{exc}", flush=True)
+        return 1
 
     badge_path = Path(os.environ.get("VT_BADGE_PATH", "docs/badges/virustotal.json"))
     write_badge(badge_path, results)
