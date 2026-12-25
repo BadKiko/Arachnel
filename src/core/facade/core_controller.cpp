@@ -129,13 +129,24 @@ CoreController* CoreController::create(QQmlEngine* engine, QJSEngine* scriptEngi
 {
     Q_UNUSED(engine)
     Q_UNUSED(scriptEngine)
+    // Without this the engine deletes the singleton itself.
+    QQmlEngine::setObjectOwnership(&instance(), QQmlEngine::CppOwnership);
     return &instance();
 }
 
+// Heap, not static: destroyInstance() must run it while the application object still exists.
+static CoreController* s_instance = nullptr;
+
 CoreController& CoreController::instance()
 {
-    static CoreController controller;
-    return controller;
+    static const bool created = (s_instance = new CoreController) != nullptr;
+    Q_UNUSED(created)
+    return *s_instance;
+}
+
+void CoreController::destroyInstance()
+{
+    delete std::exchange(s_instance, nullptr);
 }
 
 bool CoreController::catalogLoading() const

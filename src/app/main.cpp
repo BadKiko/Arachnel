@@ -218,6 +218,7 @@ int main(int argc, char* argv[])
         if (!crashDialogMode)
             arachnel::core::CoreController::instance().prepareShutdown();
     }
+    arachnel::core::CoreController::destroyInstance();
 
     arachnel::logRunFinished(exitCode);
     return exitCode;

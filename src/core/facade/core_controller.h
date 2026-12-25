@@ -116,6 +116,7 @@ class CoreController : public QObject
 public:
     static CoreController* create(QQmlEngine*, QJSEngine*);
     static CoreController& instance();
+    static void destroyInstance(); // call once, after the QML engine is gone
     static void setCrashReporterMode(bool);
 
     LibraryModel* library() { return &m_library; }
