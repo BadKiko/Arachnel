@@ -79,19 +79,20 @@ bool titleHasAdultMarker(const QString& titleLower)
         return true;
     // Long, unambiguous stems match anywhere ("HentaiNYA", "Hentaimon", "pornstar").
     static const QLatin1String stems[] = {
-        QLatin1String("hentai"),   QLatin1String("futanari"), QLatin1String("porn"),
-        QLatin1String("nsfw"),     QLatin1String("erotic"),   QLatin1String("ecchi"),
-        QLatin1String("nympho"),   QLatin1String("bdsm"),
+        QLatin1String("hentai"),      QLatin1String("futanari"), QLatin1String("porn"),
+        QLatin1String("nsfw"),        QLatin1String("nympho"),   QLatin1String("bdsm"),
+        QLatin1String("autoerotic"),  QLatin1String("homoerotic"),
     };
-    // Must start a word ("nudes", "fetishes", "brothels" are fine; "denude" is not).
+    // Must start a word ("nudes", "fetishes", "ecchi" are fine; "denude", "specchio" are not).
     static const QLatin1String prefixes[] = {
-        QLatin1String("nude"),   QLatin1String("lewd"),       QLatin1String("fetish"),
-        QLatin1String("brothel"), QLatin1String("uncensored"), QLatin1String("milf"),
+        QLatin1String("lewd"),       QLatin1String("fetish"),     QLatin1String("brothel"),
+        QLatin1String("uncensored"), QLatin1String("erotic"),     QLatin1String("ecchi"),
     };
     // Short tokens that only count as a whole word.
     static const QLatin1String exact[] = {
-        QLatin1String("xxx"), QLatin1String("futa"), QLatin1String("r18"),
-        QLatin1String("r-18"), QLatin1String("18+"),
+        QLatin1String("xxx"),   QLatin1String("futa"),  QLatin1String("r18"),
+        QLatin1String("r-18"),  QLatin1String("18+"),   QLatin1String("nude"),
+        QLatin1String("nudes"), QLatin1String("milf"),  QLatin1String("milfs"),
     };
     for (const QLatin1String& w : stems) {
         if (titleLower.contains(w))
