@@ -188,6 +188,8 @@ function(arachnel_setup_libtorrent target)
     if(MINGW)
         get_target_property(_lt_source_dir torrent-rasterbar SOURCE_DIR)
         arachnel_patch_libtorrent_tls("${_lt_source_dir}")
+        # Else Asio's thread type follows include order, and resolver threads are freed without a join.
+        target_compile_definitions(torrent-rasterbar PUBLIC BOOST_ASIO_HAS_PTHREADS=1)
     endif()
 
     if(MINGW)
