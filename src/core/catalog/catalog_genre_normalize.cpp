@@ -1,4 +1,5 @@
 #include "catalog_genre_normalize.h"
+#include "shared_string_cache.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -220,20 +221,13 @@ quint32 curatedGenreBit(const QString& canonicalKey)
 quint32 genreBitsFromTokens(const QStringList& rawTokens)
 {
     // Same few hundred tags across the whole catalog: canonicalize each distinct token once
-    // per thread (-1 = not a curated genre).
-    thread_local QHash<QString, int> cache;
-    constexpr int kMaxCached = 8192;
+    // (-1 = not a curated genre).
+    static SharedStringCache<int> cache;
     quint32 bits = 0;
     for (const QString& raw : rawTokens) {
-        int idx;
-        const auto it = cache.constFind(raw);
-        if (it != cache.cend()) {
-            idx = it.value();
-        } else {
-            idx = curatedGenreBitIndex(canonicalizeGenreToken(raw));
-            if (cache.size() < kMaxCached)
-                cache.insert(raw, idx);
-        }
+        const int idx = cache.get(raw, [](const QString& token) {
+            return curatedGenreBitIndex(canonicalizeGenreToken(token));
+        });
         if (idx >= 0)
             bits |= (quint32(1) << idx);
     }
