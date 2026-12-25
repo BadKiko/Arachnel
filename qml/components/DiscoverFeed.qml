@@ -419,13 +419,13 @@ FocusScope {
                                         size: Qt.vector2d(media.width, media.height)
                                     }
 
-                                    MediaPlayer {
+                                    // A clip that fails stays on the still behind it.
+                                    TrailerPlayer {
                                         id: player
-                                        source: clipHost.clip
-                                        loops: MediaPlayer.Infinite
+                                        clip: clipHost.clip
+                                        autoStart: card.current
                                         videoOutput: videoOut
                                         audioOutput: AudioOutput { muted: root.muted; volume: 0.6 }
-                                        onSourceChanged: if (clipHost.clip.length && card.current) play()
                                     }
 
                                     // Leaving: stop on the frame and fade out with the slide.
@@ -434,9 +434,9 @@ FocusScope {
                                         function onCurrentChanged() {
                                             if (card.current) {
                                                 if (clipHost.clip.length)
-                                                    player.play()
+                                                    player.resume()
                                             } else {
-                                                player.pause()
+                                                player.hold()
                                             }
                                         }
                                     }
@@ -444,7 +444,7 @@ FocusScope {
                                         id: videoOut
                                         anchors.fill: parent
                                         fillMode: VideoOutput.PreserveAspectCrop
-                                        opacity: card.current && player.playbackState === MediaPlayer.PlayingState ? 1 : 0
+                                        opacity: card.current && player.running ? 1 : 0
                                         Behavior on opacity { NumberAnimation { duration: AppMotion.long } }
                                     }
                                 }

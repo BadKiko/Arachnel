@@ -139,6 +139,8 @@
     Q_INVOKABLE QString trailerPreviewUrl(const QString& remoteUrl) const;
     /** Downloads a store trailer in the background so playing it later starts at once. */
     Q_INVOKABLE void prefetchTrailer(const QString& remoteUrl);
+    /** Deletes the cached copy, so the next prefetch downloads it again. */
+    Q_INVOKABLE void discardTrailer(const QString& remoteUrl);
     Q_INVOKABLE void cancelCatalogCover(const QString&);
     Q_INVOKABLE void invalidateCatalogCover(const QString&);
     Q_INVOKABLE void requestCatalogHeroCover(const QString& entryId);

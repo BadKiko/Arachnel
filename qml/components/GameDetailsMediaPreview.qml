@@ -43,10 +43,19 @@ Item {
     function resolveTrailer() {
         root.trailerFailed = false
         root.trailerProgress = 0
+        // Cleared first, so the player sees a new clip even when the path comes back unchanged.
+        root.trailerLocal = ""
         const local = Core.trailerSource(root.trailerUrl)
         root.trailerLocal = local.startsWith("file:") ? local : ""
         if (!root.trailerLocal.length)
             Core.prefetchTrailer(root.trailerUrl)
+    }
+
+    // A file the player rejected is downloaded again.
+    function retryTrailer(playbackFailed) {
+        if (playbackFailed)
+            Core.discardTrailer(root.trailerUrl)
+        root.resolveTrailer()
     }
 
     Connections {
@@ -76,7 +85,7 @@ Item {
         const player = trailerPlayerLoader.item?.player
         if (!player || !player.seekable)
             return
-        player.position = Math.max(0, Math.min(player.duration, player.position + deltaMs))
+        player.seekTo(Math.max(0, Math.min(player.duration, player.position + deltaMs)))
     }
 
     function toggleTrailerMute() {
@@ -90,7 +99,7 @@ Item {
         if (player.playbackState === MediaPlayer.PlayingState)
             player.pause()
         else
-            player.play()
+            player.resume()
     }
 
     Popup {
@@ -213,19 +222,14 @@ Item {
                                 fillMode: VideoOutput.PreserveAspectFit
                             }
 
-                            MediaPlayer {
+                            TrailerPlayer {
                                 id: trailerDialogPlayer
                                 videoOutput: trailerVideoOutput
                                 audioOutput: trailerDialogAudio
-                                source: root.trailerLocal
-                                loops: MediaPlayer.Infinite
-                                onSourceChanged: if (root.trailerLocal.length) play()
-                                Component.onCompleted: if (root.trailerLocal.length) play()
+                                clip: root.trailerLocal
 
-                                onErrorOccurred: (error, errorString) => {
-                                    console.warn("Trailer playback failed:", errorString,
-                                                 "url:", root.trailerUrl)
-                                }
+                                onGaveUp: (reason) => console.warn("Trailer playback failed:", reason,
+                                                                   "url:", root.trailerUrl)
                             }
 
                             AudioOutput {
@@ -251,7 +255,8 @@ Item {
                                 onClicked: root.toggleTrailerPlayback()
                             }
 
-                            readonly property bool loading: !root.trailerFailed
+                            readonly property bool failed: root.trailerFailed || trailerDialogPlayer.failed
+                            readonly property bool loading: !failed && !trailerDialogPlayer.restarting
                                 && (!root.trailerLocal.length
                                     || trailerDialogPlayer.mediaStatus === MediaPlayer.LoadingMedia
                                     || trailerDialogPlayer.mediaStatus === MediaPlayer.BufferingMedia
@@ -259,8 +264,8 @@ Item {
 
                             MD.IconButton {
                                 anchors.centerIn: parent
-                                visible: !trailerPlayerRoot.loading && !root.trailerFailed
-                                         && trailerDialogPlayer.playbackState !== MediaPlayer.PlayingState
+                                visible: !trailerPlayerRoot.loading && !trailerPlayerRoot.failed
+                                         && !trailerDialogPlayer.running
                                 mdState.type: MD.Enum.IBtFilled
                                 icon.name: MD.Token.icon.play_arrow
                                 onClicked: root.toggleTrailerPlayback()
@@ -289,7 +294,7 @@ Item {
                             ColumnLayout {
                                 anchors.centerIn: parent
                                 spacing: MD.Token.spacing.medium
-                                visible: root.trailerFailed
+                                visible: trailerPlayerRoot.failed
 
                                 MD.Icon {
                                     Layout.alignment: Qt.AlignHCenter
@@ -308,7 +313,7 @@ Item {
                                     mdState.type: MD.Enum.BtFilledTonal
                                     text: qsTr("Try again")
                                     icon.name: MD.Token.icon.refresh
-                                    onClicked: root.resolveTrailer()
+                                    onClicked: root.retryTrailer(trailerDialogPlayer.failed)
                                 }
                             }
 
@@ -343,11 +348,12 @@ Item {
                     labelBehavior: MD.Enum.SliderLabelGone
                     focusPolicy: Qt.NoFocus
                     from: 0
-                    to: Math.max(1, trailerPreview.dialogPlayer ? trailerPreview.dialogPlayer.duration : 1)
-                    enabled: !!trailerPreview.dialogPlayer && trailerPreview.dialogPlayer.seekable
+                    to: Math.max(1, trailerPreview.dialogPlayer ? trailerPreview.dialogPlayer.clipDuration : 1)
+                    enabled: !!trailerPreview.dialogPlayer
+                             && (trailerPreview.dialogPlayer.seekable || trailerPreview.dialogPlayer.restarting)
                     onMoved: {
                         if (trailerPreview.dialogPlayer)
-                            trailerPreview.dialogPlayer.position = value
+                            trailerPreview.dialogPlayer.seekTo(value)
                     }
 
                     // A plain binding would be dropped on the first drag.
@@ -361,7 +367,7 @@ Item {
 
                 MD.Label {
                     Layout.preferredWidth: 44
-                    text: root.formatTime(trailerPreview.dialogPlayer ? trailerPreview.dialogPlayer.duration : 0)
+                    text: root.formatTime(trailerPreview.dialogPlayer ? trailerPreview.dialogPlayer.clipDuration : 0)
                     color: Qt.rgba(1, 1, 1, 0.8)
                     typescale: MD.Token.typescale.label_medium
                 }
@@ -382,8 +388,7 @@ Item {
 
                 MD.IconButton {
                     mdState.type: MD.Enum.IBtStandard
-                    icon.name: trailerPreview.dialogPlayer
-                               && trailerPreview.dialogPlayer.playbackState === MediaPlayer.PlayingState
+                    icon.name: trailerPreview.dialogPlayer && trailerPreview.dialogPlayer.running
                                ? MD.Token.icon.pause
                                : MD.Token.icon.play_arrow
                     onClicked: root.toggleTrailerPlayback()

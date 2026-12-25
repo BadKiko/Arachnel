@@ -31,6 +31,8 @@ public:
     QString localUrlFor(const QString& remoteUrl) const;
     /** Starts the download unless it is cached or already running. */
     void prefetch(const QString& remoteUrl);
+    /** Deletes the cached copy unless it is being downloaded. */
+    void discard(const QString& remoteUrl);
 
     static bool isHls(const QString& url);
 

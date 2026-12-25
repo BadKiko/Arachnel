@@ -156,6 +156,20 @@ void TrailerCache::prefetch(const QString& remoteUrl)
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { handleFinished(reply); });
 }
 
+void TrailerCache::discard(const QString& remoteUrl)
+{
+    if (!isHttpUrl(remoteUrl) || isDash(remoteUrl) || m_inFlight.contains(remoteUrl))
+        return;
+    if (!isHls(remoteUrl)) {
+        QFile::remove(filePathFor(remoteUrl));
+        return;
+    }
+    // The master goes first: without it a partly removed folder no longer counts as cached.
+    const QString dir = hlsDirFor(remoteUrl);
+    QFile::remove(dir + QStringLiteral("/master.m3u8"));
+    QDir(dir).removeRecursively();
+}
+
 void TrailerCache::handleFinished(QNetworkReply* reply)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
