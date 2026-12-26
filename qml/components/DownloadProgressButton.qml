@@ -248,7 +248,7 @@ Item {
         }
     }
 
-    implicitWidth: Math.max(shell.width, root.embedDetail ? detailLabel.implicitWidth : 0)
+    implicitWidth: shell.width
         + (cancelButton.visible ? cancelButton.implicitWidth + MD.Token.spacing.small : 0)
     implicitHeight: shell.height
         + (root.embedDetail && detailLabel.visible
@@ -335,7 +335,7 @@ Item {
 
         MD.Label {
             id: detailLabel
-            width: Math.max(shell.width, implicitWidth)
+            width: shell.width
             visible: root.embedDetail && root.transferDetailVisible
             text: root.transferLine
             color: MD.Token.color.primary
