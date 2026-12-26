@@ -1,0 +1,72 @@
+﻿#pragma once
+
+#include <QtGlobal>
+
+namespace arachnel::core {
+
+class ShellDiscoveryState {
+public:
+    enum class Phase { Idle, Searching, Tracked, Untracked, Exited };
+    enum class Action { None, Probe, Adopt, Terminate, Untracked, Exited };
+    static constexpr qint64 WindowMs = 5000;
+
+    quint64 begin(qint64 now)
+    {
+        ++m_generation;
+        m_phase = Phase::Searching;
+        m_deadline = now + WindowMs;
+        m_stopRequested = false;
+        m_pid = 0;
+        return m_generation;
+    }
+    Action tick(quint64 token, qint64 now) {
+        if (token != m_generation || m_phase != Phase::Searching)
+            return Action::None;
+        if (now >= m_deadline) {
+            m_phase = Phase::Untracked;
+            return Action::Untracked;
+        }
+        return Action::Probe;
+    }
+    Action result(quint64 token, qint64 pid, bool error) {
+        if (token != m_generation || m_phase != Phase::Searching)
+            return Action::None;
+        if (error) {
+            m_phase = Phase::Untracked;
+            return Action::Untracked;
+        }
+        if (pid <= 0)
+            return Action::None;
+        m_pid = pid;
+        m_phase = Phase::Tracked;
+        return m_stopRequested ? Action::Terminate : Action::Adopt;
+    }
+    Action requestStop(qint64 now) {
+        m_stopRequested = true;
+        if (m_phase == Phase::Tracked)
+            return Action::Terminate;
+        if (m_phase == Phase::Untracked) {
+            ++m_generation;
+            m_deadline = now + WindowMs;
+            m_phase = Phase::Searching;
+        }
+        return m_phase == Phase::Searching ? Action::Probe : Action::None;
+    }
+    Action exited(quint64 token, qint64 pid) {
+        if (token != m_generation || m_phase != Phase::Tracked || pid != m_pid)
+            return Action::None;
+        m_phase = Phase::Exited;
+        return Action::Exited;
+    }
+    Phase phase() const { return m_phase; }
+    quint64 generation() const { return m_generation; }
+    qint64 pid() const { return m_pid; }
+private:
+    Phase m_phase = Phase::Idle;
+    quint64 m_generation = 0;
+    qint64 m_deadline = 0;
+    qint64 m_pid = 0;
+    bool m_stopRequested = false;
+};
+
+} // namespace arachnel::core

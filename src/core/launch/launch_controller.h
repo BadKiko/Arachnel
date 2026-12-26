@@ -2,8 +2,10 @@
 
 #include "library_model.h"
 #include "wine_error_probe.h"
+#include "shell_discovery_state.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -66,6 +68,8 @@ private:
     void clearRunning(bool allowOnlineFixFallback, bool suppressQuickExitLog = false,
                      int exitCode = -1);
     void pollRunningGame();
+    void notifyUntracked();
+    void stopShellGame();
     void handleOnlineFixLaunchFailure(const QString& gameId, const QString& reason);
     void terminateTrackedLaunch();
     void logLine(const QString& line);
@@ -94,6 +98,8 @@ private:
     WineErrorWatchHints m_watchHints;
     QSharedPointer<ShellGameLaunch> m_shellGame;
     bool m_shellGameAdopted = false;
+    ShellDiscoveryState m_shellDiscovery;
+    QElapsedTimer m_shellClock;
     quint64 m_launchGeneration = 0;
 };
 

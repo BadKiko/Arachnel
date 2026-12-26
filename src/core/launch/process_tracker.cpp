@@ -281,6 +281,23 @@ bool ProcessTracker::terminateProcess(const qint64 processId)
 #endif
 }
 
+bool ProcessTracker::terminateAdoptedProcess(qint64 processId)
+{
+#if defined(Q_OS_WIN)
+    if (!g_watchedHandles.contains(processId))
+        return false;
+    HANDLE process = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(processId));
+    if (!process)
+        return false;
+    const bool terminated = TerminateProcess(process, 1) != 0;
+    CloseHandle(process);
+    return terminated;
+#else
+    Q_UNUSED(processId);
+    return false;
+#endif
+}
+
 void ProcessTracker::adoptNativeHandle(qint64 processId, quintptr nativeHandle)
 {
 #if defined(Q_OS_WIN)

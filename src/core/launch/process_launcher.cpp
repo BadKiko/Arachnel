@@ -312,10 +312,10 @@ qint64 ShellGameLaunch::tryAdoptGame()
 {
 #if defined(Q_OS_WIN)
     if (m_ambiguous || !m_shellHandle || m_shellPid <= 0 || !m_shellCreated)
-        return 0;
+        return -1;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
-        return 0;
+        return -1;
     QVector<ShellGameCandidate> candidates;
     bool incomplete = false;
     PROCESSENTRY32W entry{};
@@ -347,12 +347,12 @@ qint64 ShellGameLaunch::tryAdoptGame()
     CloseHandle(snapshot);
     if (incomplete) {
         m_ambiguous = true;
-        return 0;
+        return -1;
     }
     const qint64 pid = ShellGameMatch(m_shellPid, m_shellCreated, m_program).uniqueChild(candidates);
     if (pid < 0) {
         m_ambiguous = true;
-        return 0;
+        return -1;
     }
     if (!pid)
         return 0;
