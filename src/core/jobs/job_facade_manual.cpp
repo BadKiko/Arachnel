@@ -257,7 +257,8 @@ void CoreController::confirmManualInstall(const QString& jobId)
 
     const LibraryGame* existing = m_libraryStore.gameById(job->entryId);
     const QString executable = selectManualInstallExecutable(
-        installFolder, entry->title, existing ? existing->executableOverride : QString());
+        installFolder, entry->title, existing ? existing->executableOverride : QString(),
+        existing ? existing->installPath : QString());
     if (executable.isEmpty()) {
         showNotice(QCoreApplication::translate(
             "Core", "No game executable found in %1").arg(installFolder));
