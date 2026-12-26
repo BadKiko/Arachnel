@@ -25,6 +25,14 @@ arachnel_add_test(test_plugin_install_queue ${_core}/plugins/plugin_install_queu
 arachnel_add_test(test_plugin_archive_tools)
 arachnel_add_test(test_catalog_source_count)
 
+arachnel_add_test(test_catalog_model
+    ${_core}/catalog/catalog_model.cpp
+    ${_core}/catalog/catalog_types.cpp
+    ${_core}/catalog/catalog_genre_normalize.cpp
+    ${_core}/install/install_kind.cpp
+)
+target_link_libraries(test_catalog_model PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)
+
 arachnel_add_test(test_plugin_host
     ${_core}/plugins/plugin_host.cpp
     ${_core}/plugins/plugin_host_async.cpp

@@ -297,8 +297,27 @@ void CatalogModel::replaceVisibleIndices(QVector<int> indices, bool alreadySorte
             return catalogEntryLess(m_source->at(ai), m_source->at(bi), m_sortMode);
         });
 
-    if (indices == m_indices)
+    if (indices == m_indices) {
+        // The cache can be replaced in place while preserving the same row numbers.
+        // In that case the delegate roles and the ID map still describe the old rows.
+        bool identitiesChanged = false;
+        if (m_source) {
+            for (int row = 0; row < m_indices.size(); ++row) {
+                const int cacheIndex = m_indices.at(row);
+                if (cacheIndex < 0 || cacheIndex >= m_source->size()
+                    || m_idToRow.value(m_source->at(cacheIndex).id, -1) != row) {
+                    identitiesChanged = true;
+                    break;
+                }
+            }
+        }
+        if (identitiesChanged) {
+            rebuildIdMap();
+            emit dataChanged(index(0), index(m_indices.size() - 1));
+            invalidateScrubStops();
+        }
         return;
+    }
 
     const int oldCount = m_indices.size();
     const int newCount = indices.size();
@@ -381,8 +400,11 @@ int CatalogModel::indexOfEntry(const QString& id) const
 const CatalogEntry* CatalogModel::entryById(const QString& id) const
 {
     const int row = indexOfEntry(id);
-    if (row >= 0)
-        return entryAtRow(row);
+    if (row >= 0) {
+        const CatalogEntry* entry = entryAtRow(row);
+        if (entry && entry->id == id)
+            return entry;
+    }
     if (!m_source)
         return m_extraEntryLookup ? m_extraEntryLookup(id) : nullptr;
     const QString resolved = repairCatalogEntryId(id);
