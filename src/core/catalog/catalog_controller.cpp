@@ -5,6 +5,7 @@
 #include "catalog_model.h"
 #include "catalog_parser.h"
 #include "catalog_search_utils.h"
+#include "catalog_source_count.h"
 #include "catalog_snapshot.h"
 #include "crash_log.h"
 #include "plugin_catalog_json.h"
@@ -219,10 +220,9 @@ QString CatalogController::activeCatalogSourceId() const { return m_activeSource
 QStringList CatalogController::activeCatalogSourceIds() const { return m_activeSourceIds; }
 int CatalogController::catalogEntryCount(const QString& id) const
 {
-    return id.isEmpty()
-               ? -1
-               : m_catalogBySource.contains(id) ? m_catalogBySource.value(id).size()
-                                                : m_catalogCounts.value(id, -1);
+    // A single-source merge moves the rows out of m_catalogBySource. The saved
+    // count remains the source total even while that vector is empty.
+    return catalogSourceCount(id, m_catalogCounts, m_catalogBySource);
 }
 bool CatalogController::isCatalogSourceSelected(const QString& id) const
 {

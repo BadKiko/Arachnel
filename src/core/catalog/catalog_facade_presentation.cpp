@@ -85,7 +85,7 @@ const CatalogEntry* CoreController::findCatalogEntry(const QString& entryId) con
     const auto cacheIt = m_catalogIdToCacheIndex.constFind(resolved);
     if (cacheIt != m_catalogIdToCacheIndex.cend()) {
         const int idx = cacheIt.value();
-        if (idx >= 0 && idx < m_catalogCache.size())
+        if (idx >= 0 && idx < m_catalogCache.size() && m_catalogCache.at(idx).id == resolved)
             return &m_catalogCache.at(idx);
     }
     // Non-showcase source rows (FreeTP under a steamidra card) live in offers / bySource.

@@ -159,6 +159,8 @@ MD.BottomSheet {
 
     ColumnLayout {
         width: root.sheetWidth
+        height: Math.min(implicitHeight, Math.max(0, root.height - root.topMargin
+                                                  - (root.showDragHandle ? 48 : 0)))
         spacing: 0
 
         RowLayout {
@@ -183,12 +185,53 @@ MD.BottomSheet {
         }
 
         Flickable {
+            id: filterScroll
+            objectName: "catalogFilterScroll"
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
             Layout.preferredHeight: Math.min(contentCol.implicitHeight, 560)
             contentWidth: width
             contentHeight: contentCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            function revealFocusedItem(item) {
+                if (!item)
+                    return
+                let ancestor = item
+                while (ancestor && ancestor !== contentCol)
+                    ancestor = ancestor.parent
+                if (!ancestor)
+                    return
+                const y = item.mapToItem(contentCol, 0, 0).y
+                const maxY = Math.max(0, contentHeight - height)
+                if (y < contentY)
+                    contentY = Math.max(0, y)
+                else if (y + item.height > contentY + height)
+                    contentY = Math.min(maxY, y + item.height - height)
+            }
+
+            Connections {
+                target: root.Window.window
+                function onActiveFocusItemChanged() {
+                    filterScroll.revealFocusedItem(root.Window.window.activeFocusItem)
+                }
+            }
+
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: function (event) {
+                    const delta = event.pixelDelta.y || event.angleDelta.y
+                    filterScroll.contentY = Math.max(0, Math.min(
+                        filterScroll.contentHeight - filterScroll.height,
+                        filterScroll.contentY - delta))
+                }
+            }
+
+            ScrollBar.vertical: MD.ScrollBar {
+                policy: ScrollBar.AsNeeded
+            }
 
             ColumnLayout {
                 id: contentCol
@@ -312,6 +355,7 @@ MD.BottomSheet {
                         }
 
                         MD.Switch {
+                            objectName: "catalogAdultSwitch"
                             checked: root.draftShowAdult
                             onToggled: root.draftShowAdult = checked
                         }
@@ -349,6 +393,7 @@ MD.BottomSheet {
         }
 
         MD.Button {
+            objectName: "catalogFilterApply"
             Layout.fillWidth: true
             Layout.leftMargin: MD.Token.spacing.large
             Layout.rightMargin: MD.Token.spacing.large
