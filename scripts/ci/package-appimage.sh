@@ -299,7 +299,7 @@ cd "${ROOT}"
 # Keep the host's core XCB and GL dispatch libraries and ship only the small
 # extensions and FFmpeg dependencies that may be absent from a desktop.
 echo "==> Bundle desktop and multimedia dependencies"
-for soname in libxcb-xinput.so.0 libxcb-icccm.so.4 libxcb-keysyms.so.1 libOpenGL.so.0 libxml2.so.2 libgsm.so.1; do
+for soname in libxcb-xinput.so.0 libxcb-icccm.so.4 libxcb-keysyms.so.1 libOpenGL.so.0; do
   source_lib="$(ldconfig -p | awk -v name="${soname}" '$1 == name && !found { print $NF; found=1 }')"
   if [[ -z "${source_lib}" || ! -f "${source_lib}" ]]; then
     echo "ERROR: ${soname} is required for the AppImage" >&2
@@ -309,6 +309,20 @@ for soname in libxcb-xinput.so.0 libxcb-icccm.so.4 libxcb-keysyms.so.1 libOpenGL
   if [[ ! -s "${APPDIR}/usr/lib/${soname}" ]]; then
     echo "ERROR: ${soname} missing from AppDir" >&2
     exit 1
+  fi
+done
+
+# Distro FFmpeg builds can need these libraries; Qt SDK builds may not.
+media_deps="$(LD_LIBRARY_PATH="${APPDIR}/usr/lib:${QT_LIB_DIR}" ldd "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so")"
+for soname in libxml2.so.2 libgsm.so.1; do
+  source_lib="$(awk -v name="${soname}" '$1 == name { print $3; exit }' <<<"${media_deps}")"
+  [[ -n "${source_lib}" ]] || continue
+  if [[ ! -f "${source_lib}" ]]; then
+    echo "ERROR: multimedia backend requires ${soname}, but it was not found" >&2
+    exit 1
+  fi
+  if [[ ! -s "${APPDIR}/usr/lib/${soname}" ]]; then
+    cp -L "${source_lib}" "${APPDIR}/usr/lib/${soname}"
   fi
 done
 if [[ ! -s "${APPDIR}/usr/plugins/platforms/libqxcb.so" ]]; then
