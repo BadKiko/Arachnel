@@ -1,6 +1,7 @@
 #include "catalog_types.h"
 
 #include "catalog_genre_normalize.h"
+#include "shared_string_cache.h"
 
 #include <QCoreApplication>
 #include <QDate>
@@ -202,21 +203,11 @@ quint8 playModeMaskFromEntry(const QStringList& genreTokens, InstallKind install
 {
     Q_UNUSED(installKind);
     // A 125k-row catalog repeats the same few hundred tags: the substring checks run once per
-    // distinct token instead of once per occurrence. Per-thread cache, so no locking.
-    thread_local QHash<QString, quint8> cache;
-    constexpr int kMaxCached = 8192;
+    // distinct token instead of once per occurrence.
+    static SharedStringCache<quint8> cache;
     quint8 mask = 0;
-    for (const QString& raw : genreTokens) {
-        const auto it = cache.constFind(raw);
-        if (it != cache.cend()) {
-            mask |= it.value();
-            continue;
-        }
-        const quint8 tokenMask = playModeMaskForToken(raw);
-        if (cache.size() < kMaxCached)
-            cache.insert(raw, tokenMask);
-        mask |= tokenMask;
-    }
+    for (const QString& raw : genreTokens)
+        mask |= cache.get(raw, playModeMaskForToken);
     return mask;
 }
 
@@ -260,16 +251,9 @@ qint64 parseSizeLabelBytes(const QString& label)
 {
     if (label.isEmpty())
         return 0;
-    // Size labels repeat heavily ("12.4 GB"): parse each distinct label once per thread.
-    thread_local QHash<QString, qint64> cache;
-    constexpr int kMaxCached = 8192;
-    const auto cached = cache.constFind(label);
-    if (cached != cache.cend())
-        return cached.value();
-    const qint64 bytes = parseSizeLabelBytesUncached(label);
-    if (cache.size() < kMaxCached)
-        cache.insert(label, bytes);
-    return bytes;
+    // Size labels repeat heavily ("12.4 GB"): parse each distinct label once.
+    static SharedStringCache<qint64> cache;
+    return cache.get(label, parseSizeLabelBytesUncached);
 }
 
 QString formatSizeLabelBytes(qint64 bytes)

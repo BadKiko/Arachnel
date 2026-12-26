@@ -2,6 +2,7 @@
 #include "plugin_value_detach.h"
 
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFuture>
 #include <QJsonDocument>
@@ -572,28 +573,44 @@ void CoreController::prepareShutdown()
         return;
     m_prepareShutdownDone = true;
 
+    QElapsedTimer timer;
+    timer.start();
+    const auto lap = [&timer](const char* step) {
+        arachnel::logDiagnostic(
+            QStringLiteral("close: %1 %2 ms").arg(QLatin1String(step)).arg(timer.restart()));
+    };
+
     if (m_pluginInstalls)
         m_pluginInstalls->stop();
+    lap("plugin installs");
 
     if (m_socialController)
         m_socialController->goOffline();
+    lap("social");
 
     if (m_launchController)
         m_launchController->stopRunningGame();
+    lap("running game");
 
     if (m_catalogValidateLoader)
         m_catalogValidateLoader->cancelActive();
+    lap("catalog loader");
 
     if (m_installKindProbe)
         m_installKindProbe->shutdown();
+    lap("magnet probes");
     if (m_jobOrchestrator)
         m_jobOrchestrator->flushPersistence();
+    lap("jobs");
     if (m_httpSession)
         m_httpSession->shutdown();
+    lap("http downloads");
     if (m_torrentSession)
         m_torrentSession->shutdown();
+    lap("torrent session");
     if (m_pluginHost)
         m_pluginHost->shutdownPlugins();
+    lap("plugins");
 }
 
 } // namespace arachnel::core

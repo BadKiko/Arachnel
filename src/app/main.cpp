@@ -1,3 +1,4 @@
+#include <QElapsedTimer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QIcon>
@@ -89,6 +90,12 @@ void applyTranslations(QQmlApplicationEngine& engine, QCoreApplication& app)
                      });
 }
 
+void logCloseStep(const char* step, QElapsedTimer& timer)
+{
+    arachnel::logDiagnostic(
+        QStringLiteral("close: %1 %2 ms").arg(QLatin1String(step)).arg(timer.restart()));
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -140,6 +147,7 @@ int main(int argc, char* argv[])
     }
 
     int exitCode = 1;
+    QElapsedTimer closeTimer;
     {
         // Catalog download / snapshot read runs on worker threads while the QML engine below loads.
         if (!crashDialogMode)
@@ -210,14 +218,20 @@ int main(int argc, char* argv[])
         // destroy the engine. Destroying QQmlEngine while plugins/sessions are
         // mid-teardown caused free(): invalid size on Linux (NixOS AppImage).
         arachnel::markApplicationShuttingDown();
+        closeTimer.start();
         const QList<QObject*> roots = engine.rootObjects();
         for (QObject* root : roots)
             delete root;
         engine.clearComponentCache();
+        logCloseStep("window", closeTimer);
 
         if (!crashDialogMode)
             arachnel::core::CoreController::instance().prepareShutdown();
+        closeTimer.restart();
     }
+    logCloseStep("qml engine", closeTimer);
+    arachnel::core::CoreController::destroyInstance();
+    logCloseStep("core", closeTimer);
 
     arachnel::logRunFinished(exitCode);
     return exitCode;
