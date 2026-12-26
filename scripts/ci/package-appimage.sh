@@ -79,13 +79,23 @@ fi
 export QML_SOURCES_PATHS="${ROOT}/qml:${BUILD}/qml_modules"
 # Prefer Qt6 qmake — /usr/bin/qmake may be Qt5 and makes plugin-qt fail.
 if [[ -z "${QMAKE:-}" ]]; then
-  if command -v qmake6 >/dev/null 2>&1; then
-    export QMAKE="$(command -v qmake6)"
-  elif [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then
+  if [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then
     export QMAKE="${QT_ROOT_DIR}/bin/qmake"
+  elif command -v qmake6 >/dev/null 2>&1; then
+    export QMAKE="$(command -v qmake6)"
   fi
 fi
 echo "==> Using QMAKE=${QMAKE:-<default>}"
+if [[ -z "${QMAKE:-}" ]]; then
+  echo "ERROR: QMAKE must point to the Qt 6 kit used to build Arachnel" >&2
+  exit 1
+fi
+if [[ "$("${QMAKE}" -query QT_VERSION)" != 6.* ]]; then
+  echo "ERROR: QMAKE must select a Qt 6 kit" >&2
+  exit 1
+fi
+QT_LIB_DIR="$("${QMAKE}" -query QT_INSTALL_LIBS)"
+export LD_LIBRARY_PATH="${QT_LIB_DIR}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 install_apprun_hooks() {
   # linuxdeploy sources every script in apprun-hooks/ from its generated AppRun.
@@ -243,6 +253,19 @@ cd "${ROOT}"
   --icon-file "${APPDIR}/arachnel.png" \
   "${EXCLUDE_ARGS[@]}"
 
+echo "==> Deploy Qt FFmpeg multimedia backend"
+QT_PLUGIN_DIR="$("${QMAKE}" -query QT_INSTALL_PLUGINS)"
+MEDIA_PLUGIN="${QT_PLUGIN_DIR}/multimedia/libffmpegmediaplugin.so"
+if [[ ! -f "${MEDIA_PLUGIN}" ]]; then
+  echo "ERROR: Qt FFmpeg backend not found at ${MEDIA_PLUGIN}" >&2
+  exit 1
+fi
+mkdir -p "${APPDIR}/usr/plugins/multimedia"
+cp -L "${MEDIA_PLUGIN}" "${APPDIR}/usr/plugins/multimedia/"
+"${LINUXDEPLOY}" --appdir "${APPDIR}" \
+  --deploy-deps-only "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so" \
+  "${EXCLUDE_ARGS[@]}"
+
 deploy_qml_modules
 ensure_apprun_not_sed_patched
 
@@ -272,6 +295,11 @@ for pat in "${EXCLUDE_LIBS[@]}"; do
   done
 done
 cd "${ROOT}"
+
+if [[ ! -s "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so" ]]; then
+  echo "ERROR: Qt FFmpeg backend missing from AppDir" >&2
+  exit 1
+fi
 
 echo "==> AppImage"
 # linuxdeploy writes the AppImage to the CWD (project root); remove any stale
