@@ -338,10 +338,10 @@ Item {
             width: shell.width
             visible: root.embedDetail && root.transferDetailVisible
             text: root.transferLine
+            Accessible.name: text
             color: MD.Token.color.primary
             typescale: MD.Token.typescale.label_large
-            elide: Text.ElideRight
-            maximumLineCount: 1
+            wrapMode: Text.Wrap
         }
     }
 }

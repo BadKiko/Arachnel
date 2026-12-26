@@ -531,10 +531,10 @@ Item {
                             Layout.fillWidth: true
                             visible: downloadAction.visible && downloadAction.transferDetailVisible
                             text: downloadAction.transferLine
+                            Accessible.name: text
                             color: detailsRoot.accent
                             typescale: MD.Token.typescale.label_large
-                            elide: Text.ElideRight
-                            maximumLineCount: 1
+                            wrapMode: Text.Wrap
                         }
 
                         // Notes about the state the buttons are in.
