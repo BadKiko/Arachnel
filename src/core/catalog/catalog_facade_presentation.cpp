@@ -318,6 +318,12 @@ void CoreController::prefetchTrailer(const QString& remoteUrl)
         m_trailerCache->prefetch(remoteUrl);
 }
 
+void CoreController::discardTrailer(const QString& remoteUrl)
+{
+    if (m_trailerCache)
+        m_trailerCache->discard(remoteUrl);
+}
+
 void CoreController::requestCatalogCover(const QString& entryId)
 {
     if (m_catalogCovers)
