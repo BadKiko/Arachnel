@@ -2,6 +2,7 @@
 
 #include "crash_log.h"
 #include "process_tracker.h"
+#include "shell_game_match.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -9,6 +10,7 @@
 #include <QProcess>
 #include <QSet>
 
+#include <algorithm>
 #include <string>
 
 #if defined(Q_OS_WIN)
@@ -191,12 +193,13 @@ bool launchWindowsCreateProcess(const QString& nativeProgram, const QString& nat
 }
 
 bool launchWindowsDetached(const ResolvedLaunch& launch, const QString& workDir, QString* errorOut,
-                           qint64* processIdOut)
+                           qint64* processIdOut, bool observeShellGame,
+                           QSharedPointer<ShellGameLaunch>* shellGameOut)
 {
     const QString nativeProgram = QDir::toNativeSeparators(launch.program);
     const QString nativeWorkDir = QDir::toNativeSeparators(workDir);
     const QString exeName = QFileInfo(nativeProgram).fileName();
-    const QSet<qint64> before = processIdsNamed(exeName);
+    const QSet<qint64> before = observeShellGame ? QSet<qint64>() : processIdsNamed(exeName);
 
     // Detach via `cmd /c start` so the game is not a child of the Qt process.
     // SteamFix / Super Meat Boy exit immediately when spawned from Arachnel
@@ -224,9 +227,24 @@ bool launchWindowsDetached(const ResolvedLaunch& launch, const QString& workDir,
     exec.nShow = SW_HIDE;
 
     if (ShellExecuteExW(&exec)) {
+        arachnel::logDiagnostic(QStringLiteral("Windows cmd start %1").arg(nativeProgram));
+        if (observeShellGame && shellGameOut) {
+            FILETIME created{}, exited{}, kernel{}, user{};
+            quint64 createdValue = 0;
+            qint64 shellPid = 0;
+            if (exec.hProcess) {
+                shellPid = GetProcessId(exec.hProcess);
+                if (GetProcessTimes(exec.hProcess, &created, &exited, &kernel, &user))
+                    createdValue = (quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+            }
+            *shellGameOut = QSharedPointer<ShellGameLaunch>::create(
+                reinterpret_cast<quintptr>(exec.hProcess), shellPid, createdValue, nativeProgram);
+            if (processIdOut)
+                *processIdOut = 0;
+            return true;
+        }
         if (exec.hProcess)
             CloseHandle(exec.hProcess);
-        arachnel::logDiagnostic(QStringLiteral("Windows cmd start %1").arg(nativeProgram));
         if (waitForNewExecutablePid(exeName, nativeProgram, before, processIdOut))
             return true;
         // Single-instance games reuse the already-running exe.
@@ -276,8 +294,91 @@ bool launchWindowsDetached(const ResolvedLaunch& launch, const QString& workDir,
 
 } // namespace
 
+ShellGameLaunch::ShellGameLaunch(quintptr shellHandle, qint64 shellPid, quint64 shellCreated,
+                                 const QString& program)
+    : m_shellHandle(shellHandle), m_shellPid(shellPid), m_shellCreated(shellCreated), m_program(program)
+{
+}
+
+ShellGameLaunch::~ShellGameLaunch()
+{
+#if defined(Q_OS_WIN)
+    if (m_shellHandle)
+        CloseHandle(reinterpret_cast<HANDLE>(m_shellHandle));
+#endif
+}
+
+qint64 ShellGameLaunch::tryAdoptGame()
+{
+#if defined(Q_OS_WIN)
+    if (m_ambiguous || !m_shellHandle || m_shellPid <= 0 || !m_shellCreated)
+        return 0;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return 0;
+    QVector<ShellGameCandidate> candidates;
+    bool incomplete = false;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (entry.th32ParentProcessID != DWORD(m_shellPid))
+                continue;
+            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE,
+                                         entry.th32ProcessID);
+            if (!process) {
+                incomplete = true;
+                continue;
+            }
+            wchar_t path[MAX_PATH * 4] = {};
+            DWORD length = MAX_PATH * 4;
+            FILETIME created{}, exited{}, kernel{}, user{};
+            if (QueryFullProcessImageNameW(process, 0, path, &length)
+                && GetProcessTimes(process, &created, &exited, &kernel, &user)) {
+                candidates.append({qint64(entry.th32ProcessID), qint64(entry.th32ParentProcessID),
+                    (quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime,
+                    QString::fromWCharArray(path, int(length))});
+            } else {
+                incomplete = true;
+            }
+            CloseHandle(process);
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    if (incomplete) {
+        m_ambiguous = true;
+        return 0;
+    }
+    const qint64 pid = ShellGameMatch(m_shellPid, m_shellCreated, m_program).uniqueChild(candidates);
+    if (pid < 0) {
+        m_ambiguous = true;
+        return 0;
+    }
+    if (!pid)
+        return 0;
+    // Revalidate after opening to avoid adopting a recycled PID.
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, DWORD(pid));
+    if (!process)
+        return 0;
+    FILETIME created{}, exited{}, kernel{}, user{};
+    const auto candidate = std::find_if(candidates.cbegin(), candidates.cend(),
+                                        [pid](const auto& c) { return c.pid == pid; });
+    if (candidate == candidates.cend() || !GetProcessTimes(process, &created, &exited, &kernel, &user)
+        || ((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime) != candidate->created) {
+        CloseHandle(process);
+        return 0;
+    }
+    if (!adoptWindowsProcess(process, nullptr))
+        return 0;
+    return pid;
+#else
+    return 0;
+#endif
+}
+
 bool ProcessLauncher::launch(const ResolvedLaunch& launch, QString* errorOut, qint64* processIdOut,
-                             const QString& logFilePath)
+                             const QString& logFilePath, bool observeShellGame,
+                             QSharedPointer<ShellGameLaunch>* shellGameOut)
 {
     if (launch.program.isEmpty()) {
         if (errorOut)
@@ -301,8 +402,10 @@ bool ProcessLauncher::launch(const ResolvedLaunch& launch, QString* errorOut, qi
 
 #if defined(Q_OS_WIN)
     Q_UNUSED(logFilePath);
-    return launchWindowsDetached(launch, workDir, errorOut, processIdOut);
+    return launchWindowsDetached(launch, workDir, errorOut, processIdOut, observeShellGame, shellGameOut);
 #else
+    Q_UNUSED(observeShellGame);
+    Q_UNUSED(shellGameOut);
     QProcess process;
     process.setProgram(launch.program);
     process.setArguments(launch.arguments);

@@ -71,3 +71,5 @@ arachnel_add_test(test_manual_install_executable
     ${_core}/install/install_analysis.cpp
     ${_core}/install/install_kind.cpp
 )
+
+arachnel_add_test(test_shell_game_match)

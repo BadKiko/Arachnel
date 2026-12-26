@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
+#include <QSharedPointer>
 #include <functional>
 
 namespace arachnel::core {
@@ -15,6 +16,7 @@ class PluginHost;
 class ProtonManager;
 class SettingsStore;
 class SteamlessService;
+class ShellGameLaunch;
 
 class LaunchController : public QObject
 {
@@ -59,7 +61,8 @@ signals:
 
 private:
     void markRunning(const LibraryGame& game, qint64 processId, bool watchingOnlineFix,
-                     const WineErrorWatchHints& watchHints);
+                     const WineErrorWatchHints& watchHints,
+                     QSharedPointer<ShellGameLaunch> shellGame = {});
     void clearRunning(bool allowOnlineFixFallback, bool suppressQuickExitLog = false,
                      int exitCode = -1);
     void pollRunningGame();
@@ -89,6 +92,9 @@ private:
     bool m_userStopped = false;
     QDateTime m_onlineFixWatchUntil;
     WineErrorWatchHints m_watchHints;
+    QSharedPointer<ShellGameLaunch> m_shellGame;
+    bool m_shellGameAdopted = false;
+    quint64 m_launchGeneration = 0;
 };
 
 } // namespace arachnel::core
