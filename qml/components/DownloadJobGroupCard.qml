@@ -159,6 +159,7 @@ MD.ElevationRectangle {
                 Layout.fillWidth: true
                 embedded: true
                 showExternalRemove: root.groupAllTerminal()
+                httpDownload: !!root.group.httpDownload && !root.group.pluginDownload
                 jobId: root.group.jobId ?? ""
                 title: root.group.title ?? ""
                 kindLabel: root.group.kindLabel ?? ""
@@ -251,6 +252,7 @@ MD.ElevationRectangle {
                         embedded: true
                         compact: true
                         addonRow: true
+                        httpDownload: !!addonDelegate.job.httpDownload && !addonDelegate.job.pluginDownload
                         jobId: addonDelegate.job.jobId ?? ""
                         title: root.addonTitle(addonDelegate.job)
                         kindLabel: addonDelegate.job.kindLabel ?? ""

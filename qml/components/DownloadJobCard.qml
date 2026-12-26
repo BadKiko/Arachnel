@@ -19,6 +19,7 @@ Item {
     property string coverUrl: ""
     property string entryId: ""
     property string parentEntryId: ""
+    property bool httpDownload: false
     property bool embedded: false
     property bool compact: false
     property bool addonRow: false
@@ -438,7 +439,8 @@ Item {
                     }
 
                     MD.IconButton {
-                        visible: root.inProgress && !root.isInstalling && !root.isMoving
+                        visible: root.inProgress && !root.isInstalling && !root.isMoving && !root.httpDownload
+                        objectName: "pauseButton"
                         mdState.type: MD.Enum.IBtStandard
                         icon.name: root.isPaused ? MD.Token.icon.play_arrow : MD.Token.icon.pause
                         onClicked: Core.toggleJobPause(root.jobId)
@@ -447,6 +449,7 @@ Item {
                     MD.IconButton {
                         visible: root.inProgress && !root.isInstalling && !root.isMoving
                         mdState.type: MD.Enum.IBtStandard
+                        objectName: "cancelButton"
                         icon.name: MD.Token.icon.close
                         onClicked: Core.cancelJob(root.jobId)
                     }
@@ -454,6 +457,7 @@ Item {
                     MD.IconButton {
                         visible: root.canRetry
                         mdState.type: MD.Enum.IBtStandard
+                        objectName: "retryButton"
                         icon.name: MD.Token.icon.refresh
                         onClicked: Core.retryJob(root.jobId)
                     }

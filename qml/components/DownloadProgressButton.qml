@@ -10,6 +10,7 @@ Item {
     property int progress: 0
     property real bytesDownloaded: 0
     property real totalBytes: 0
+    property bool canPause: true
     property bool paused: false
     property bool downloading: false
     property bool completed: false
@@ -234,6 +235,7 @@ Item {
         spacing: MD.Token.spacing.small
 
         MD.Icon {
+            visible: !root.inProgress || root.canPause
             name: root.actionIconName
             size: 18
             color: row.tone
@@ -309,8 +311,9 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
+                    objectName: "actionMouseArea"
                     cursorShape: root.installing ? Qt.BusyCursor : Qt.PointingHandCursor
-                    enabled: !root.completed && !root.installing
+                    enabled: !root.completed && !root.installing && (!root.inProgress || root.canPause)
                     onClicked: {
                         if (root.inProgress)
                             root.pauseToggleRequested()
@@ -322,6 +325,7 @@ Item {
 
             MD.IconButton {
                 id: cancelButton
+                objectName: "cancelButton"
                 visible: root.inProgress && !root.completed
                 mdState.type: MD.Enum.IBtStandard
                 icon.name: MD.Token.icon.close
