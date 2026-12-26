@@ -79,13 +79,23 @@ fi
 export QML_SOURCES_PATHS="${ROOT}/qml:${BUILD}/qml_modules"
 # Prefer Qt6 qmake — /usr/bin/qmake may be Qt5 and makes plugin-qt fail.
 if [[ -z "${QMAKE:-}" ]]; then
-  if command -v qmake6 >/dev/null 2>&1; then
-    export QMAKE="$(command -v qmake6)"
-  elif [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then
+  if [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then
     export QMAKE="${QT_ROOT_DIR}/bin/qmake"
+  elif command -v qmake6 >/dev/null 2>&1; then
+    export QMAKE="$(command -v qmake6)"
   fi
 fi
 echo "==> Using QMAKE=${QMAKE:-<default>}"
+if [[ -z "${QMAKE:-}" ]]; then
+  echo "ERROR: QMAKE must point to the Qt 6 kit used to build Arachnel" >&2
+  exit 1
+fi
+if [[ "$("${QMAKE}" -query QT_VERSION)" != 6.* ]]; then
+  echo "ERROR: QMAKE must select a Qt 6 kit" >&2
+  exit 1
+fi
+QT_LIB_DIR="$("${QMAKE}" -query QT_INSTALL_LIBS)"
+export LD_LIBRARY_PATH="${QT_LIB_DIR}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 install_apprun_hooks() {
   # linuxdeploy sources every script in apprun-hooks/ from its generated AppRun.
@@ -219,13 +229,13 @@ install_apprun_hooks
 # ICU 73, which hosts do not ship, so it must stay bundled.
 EXCLUDE_LIBS=(
   libX* libxcb* libxkbcommon* libxshmfence* libICE* libSM*
-  libmpg123* libmp3lame* libFLAC* libsndfile* libvorbis* libogg* libopus* libgsm*
+  libmpg123* libmp3lame* libFLAC* libsndfile* libvorbis* libogg* libopus*
   libasyncns* libpulse*
   libglib-2.0* libgio-2.0* libgmodule-2.0* libgobject-2.0* libgthread-2.0*
   libffi* libpcre2-8* libselinux* libmount* libblkid* libsystemd* libcap*
   libdbus-1* libssl* libcrypto* libgnutls* libnettle* libhogweed* libp11-kit*
   libtasn1* libidn2* libunistring* libkrb5* libk5crypto* libgssapi_krb5* libkeyutils*
-  libxml2* libzstd* liblzma* libbz2* libpng16* libgraphite2* libbrotli*
+  libzstd* liblzma* libbz2* libpng16* libgraphite2* libbrotli*
 )
 EXCLUDE_ARGS=()
 for pat in "${EXCLUDE_LIBS[@]}"; do
@@ -241,6 +251,19 @@ cd "${ROOT}"
   --executable "${APPDIR}/usr/bin/arachnel_app" \
   --desktop-file "${APPDIR}/arachnel.desktop" \
   --icon-file "${APPDIR}/arachnel.png" \
+  "${EXCLUDE_ARGS[@]}"
+
+echo "==> Deploy Qt FFmpeg multimedia backend"
+QT_PLUGIN_DIR="$("${QMAKE}" -query QT_INSTALL_PLUGINS)"
+MEDIA_PLUGIN="${QT_PLUGIN_DIR}/multimedia/libffmpegmediaplugin.so"
+if [[ ! -f "${MEDIA_PLUGIN}" ]]; then
+  echo "ERROR: Qt FFmpeg backend not found at ${MEDIA_PLUGIN}" >&2
+  exit 1
+fi
+mkdir -p "${APPDIR}/usr/plugins/multimedia"
+cp -L "${MEDIA_PLUGIN}" "${APPDIR}/usr/plugins/multimedia/"
+"${LINUXDEPLOY}" --appdir "${APPDIR}" \
+  --deploy-deps-only "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so" \
   "${EXCLUDE_ARGS[@]}"
 
 deploy_qml_modules
@@ -272,6 +295,31 @@ for pat in "${EXCLUDE_LIBS[@]}"; do
   done
 done
 cd "${ROOT}"
+
+# Keep the host's core XCB and GL dispatch libraries and ship only the small
+# extensions and FFmpeg dependencies that may be absent from a desktop.
+echo "==> Bundle desktop and multimedia dependencies"
+for soname in libxcb-xinput.so.0 libxcb-icccm.so.4 libxcb-keysyms.so.1 libOpenGL.so.0 libxml2.so.2 libgsm.so.1; do
+  source_lib="$(ldconfig -p | awk -v name="${soname}" '$1 == name && !found { print $NF; found=1 }')"
+  if [[ -z "${source_lib}" || ! -f "${source_lib}" ]]; then
+    echo "ERROR: ${soname} is required for the AppImage" >&2
+    exit 1
+  fi
+  cp -L "${source_lib}" "${APPDIR}/usr/lib/${soname}"
+  if [[ ! -s "${APPDIR}/usr/lib/${soname}" ]]; then
+    echo "ERROR: ${soname} missing from AppDir" >&2
+    exit 1
+  fi
+done
+if [[ ! -s "${APPDIR}/usr/plugins/platforms/libqxcb.so" ]]; then
+  echo "ERROR: Qt xcb platform plugin missing from AppDir" >&2
+  exit 1
+fi
+
+if [[ ! -s "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so" ]]; then
+  echo "ERROR: Qt FFmpeg backend missing from AppDir" >&2
+  exit 1
+fi
 
 echo "==> AppImage"
 # linuxdeploy writes the AppImage to the CWD (project root); remove any stale
