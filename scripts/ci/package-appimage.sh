@@ -229,13 +229,13 @@ install_apprun_hooks
 # ICU 73, which hosts do not ship, so it must stay bundled.
 EXCLUDE_LIBS=(
   libX* libxcb* libxkbcommon* libxshmfence* libICE* libSM*
-  libmpg123* libmp3lame* libFLAC* libsndfile* libvorbis* libogg* libopus* libgsm*
+  libmpg123* libmp3lame* libFLAC* libsndfile* libvorbis* libogg* libopus*
   libasyncns* libpulse*
   libglib-2.0* libgio-2.0* libgmodule-2.0* libgobject-2.0* libgthread-2.0*
   libffi* libpcre2-8* libselinux* libmount* libblkid* libsystemd* libcap*
   libdbus-1* libssl* libcrypto* libgnutls* libnettle* libhogweed* libp11-kit*
   libtasn1* libidn2* libunistring* libkrb5* libk5crypto* libgssapi_krb5* libkeyutils*
-  libxml2* libzstd* liblzma* libbz2* libpng16* libgraphite2* libbrotli*
+  libzstd* liblzma* libbz2* libpng16* libgraphite2* libbrotli*
 )
 EXCLUDE_ARGS=()
 for pat in "${EXCLUDE_LIBS[@]}"; do
@@ -295,6 +295,26 @@ for pat in "${EXCLUDE_LIBS[@]}"; do
   done
 done
 cd "${ROOT}"
+
+# Keep the host's core XCB and GL dispatch libraries and ship only the small
+# extensions and FFmpeg dependencies that may be absent from a desktop.
+echo "==> Bundle desktop and multimedia dependencies"
+for soname in libxcb-xinput.so.0 libxcb-icccm.so.4 libxcb-keysyms.so.1 libOpenGL.so.0 libxml2.so.2 libgsm.so.1; do
+  source_lib="$(ldconfig -p | awk -v name="${soname}" '$1 == name && !found { print $NF; found=1 }')"
+  if [[ -z "${source_lib}" || ! -f "${source_lib}" ]]; then
+    echo "ERROR: ${soname} is required for the AppImage" >&2
+    exit 1
+  fi
+  cp -L "${source_lib}" "${APPDIR}/usr/lib/${soname}"
+  if [[ ! -s "${APPDIR}/usr/lib/${soname}" ]]; then
+    echo "ERROR: ${soname} missing from AppDir" >&2
+    exit 1
+  fi
+done
+if [[ ! -s "${APPDIR}/usr/plugins/platforms/libqxcb.so" ]]; then
+  echo "ERROR: Qt xcb platform plugin missing from AppDir" >&2
+  exit 1
+fi
 
 if [[ ! -s "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so" ]]; then
   echo "ERROR: Qt FFmpeg backend missing from AppDir" >&2

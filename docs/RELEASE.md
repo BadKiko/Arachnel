@@ -18,6 +18,10 @@ Artifacts:
 
 The release notes body lists commits since the previous `v*` tag.
 
+The Linux AppImage uses the host's OpenGL, X11 and XCB runtime libraries.
+On Ubuntu, the xcb platform plugin needs `libxcb-cursor0` in addition to the
+desktop's core X11, XCB and GLVND dispatch libraries.
+
 ## Versioning
 
 | Context | Version source |
