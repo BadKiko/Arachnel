@@ -33,6 +33,16 @@ arachnel_add_test(test_catalog_model
 )
 target_link_libraries(test_catalog_model PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)
 
+arachnel_add_test(test_catalog_adult
+    ${_core}/catalog/catalog_model.cpp
+    ${_core}/catalog/catalog_types.cpp
+    ${_core}/catalog/catalog_genre_normalize.cpp
+    ${_core}/catalog/catalog_filter_service.cpp
+    ${_core}/catalog/catalog_search_utils.cpp
+    ${_core}/install/install_kind.cpp
+)
+target_link_libraries(test_catalog_adult PRIVATE Qt6::Concurrent)
+
 arachnel_add_test(test_plugin_host
     ${_core}/plugins/plugin_host.cpp
     ${_core}/plugins/plugin_host_async.cpp
