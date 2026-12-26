@@ -65,3 +65,9 @@ target_compile_definitions(test_plugin_host PRIVATE
     CMAKE_PROGRAM="${CMAKE_COMMAND}"
 )
 add_dependencies(test_plugin_host fake_plugin)
+
+arachnel_add_test(test_manual_install_executable
+    ${_core}/install/install_heuristics.cpp
+    ${_core}/install/install_analysis.cpp
+    ${_core}/install/install_kind.cpp
+)

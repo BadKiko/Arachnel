@@ -165,6 +165,14 @@ QString findGameExecutableInTree(const QString& rootDir, const QString& gameTitl
     return bestPath;
 }
 
+QString selectManualInstallExecutable(const QString& rootDir, const QString& gameTitle,
+                                      const QString& existingOverride)
+{
+    if (!existingOverride.trimmed().isEmpty())
+        return existingOverride;
+    return findGameExecutableInTree(rootDir, gameTitle);
+}
+
 QString findSetupExecutableInTree(const QString& rootDir)
 {
     QString bestPath;
