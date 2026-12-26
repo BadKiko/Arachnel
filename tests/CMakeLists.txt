@@ -23,6 +23,7 @@ endfunction()
 
 arachnel_add_test(test_plugin_install_queue ${_core}/plugins/plugin_install_queue.cpp)
 arachnel_add_test(test_plugin_archive_tools)
+arachnel_add_test(test_catalog_source_count)
 
 arachnel_add_test(test_plugin_host
     ${_core}/plugins/plugin_host.cpp
