@@ -10,6 +10,7 @@ Item {
     property int progress: 0
     property real bytesDownloaded: 0
     property real totalBytes: 0
+    property bool canPause: true
     property bool paused: false
     property bool downloading: false
     property bool completed: false
@@ -234,6 +235,7 @@ Item {
         spacing: MD.Token.spacing.small
 
         MD.Icon {
+            visible: !root.inProgress || root.canPause
             name: root.actionIconName
             size: 18
             color: row.tone
@@ -246,7 +248,7 @@ Item {
         }
     }
 
-    implicitWidth: Math.max(shell.width, root.embedDetail ? detailLabel.implicitWidth : 0)
+    implicitWidth: shell.width
         + (cancelButton.visible ? cancelButton.implicitWidth + MD.Token.spacing.small : 0)
     implicitHeight: shell.height
         + (root.embedDetail && detailLabel.visible
@@ -309,8 +311,9 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
+                    objectName: "actionMouseArea"
                     cursorShape: root.installing ? Qt.BusyCursor : Qt.PointingHandCursor
-                    enabled: !root.completed && !root.installing
+                    enabled: !root.completed && !root.installing && (!root.inProgress || root.canPause)
                     onClicked: {
                         if (root.inProgress)
                             root.pauseToggleRequested()
@@ -322,6 +325,7 @@ Item {
 
             MD.IconButton {
                 id: cancelButton
+                objectName: "cancelButton"
                 visible: root.inProgress && !root.completed
                 mdState.type: MD.Enum.IBtStandard
                 icon.name: MD.Token.icon.close
@@ -331,7 +335,7 @@ Item {
 
         MD.Label {
             id: detailLabel
-            width: Math.max(shell.width, implicitWidth)
+            width: shell.width
             visible: root.embedDetail && root.transferDetailVisible
             text: root.transferLine
             color: MD.Token.color.primary

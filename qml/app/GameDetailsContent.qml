@@ -428,6 +428,7 @@ Item {
                                 totalBytes: Number(page.downloadTotalBytes) || 0
                                 detail: page.downloadJob.detail ?? ""
                                 downloading: page.downloadActive
+                                canPause: !page.downloadJob.httpDownload || !!page.downloadJob.pluginDownload
                                 paused: page.downloadPaused
                                 completed: false
                                 readyToInstall: page.readyToInstall
