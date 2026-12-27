@@ -384,8 +384,8 @@ bool CatalogModel::notifyEntryChanged(const QString& id, const QList<int>& roles
     const QModelIndex idx = index(it.value());
     if (roles.isEmpty()) {
         emit dataChanged(idx, idx,
-                         {CoverUrlRole, MetadataPendingRole, TitleRole, CurrentPlayersRole,
-                          HypeScoreRole});
+                         {CoverUrlRole, MetadataPendingRole, TitleRole, SizeLabelRole,
+                          CurrentPlayersRole, HypeScoreRole});
     } else {
         emit dataChanged(idx, idx, roles);
     }

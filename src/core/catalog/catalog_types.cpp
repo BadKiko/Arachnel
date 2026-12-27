@@ -153,15 +153,9 @@ void prepareCatalogEntry(CatalogEntry& entry)
         if (entry.coverUrl.startsWith(QLatin1String("http"), Qt::CaseInsensitive))
             entry.coverUrl.clear();
         entry.remoteCoverUrl.clear();
-        bool hasTorrentMagnet = false;
-        for (const QString& uri : entry.magnetUris) {
-            if (uri.startsWith(QLatin1String("magnet:"), Qt::CaseInsensitive)) {
-                hasTorrentMagnet = true;
-                break;
-            }
-        }
-        if (!hasTorrentMagnet) {
-            entry.magnetUris.clear();
+        // A Steam ID can arrive as metadata for a catalog entry with a direct URL.
+        // Only compact genuinely empty links; do not discard the source's URI.
+        if (entry.magnetUris.isEmpty()) {
             entry.magnetUris.squeeze();
             entry.sourcePageUrl.clear();
         }
