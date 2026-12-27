@@ -607,8 +607,44 @@ void LaunchController::notifyUntracked()
     const QString message = QCoreApplication::translate(
         "Core", "Could not track the game process. It may still be running.");
     logLine(message);
+    emit runningGameChanged();
     if (m_hooks.notice)
         m_hooks.notice(message);
+}
+
+QString LaunchController::untrackedToken() const
+{
+    return gameUntracked() ? QString::number(m_launchGeneration) + QLatin1Char(':')
+                                 + QString::number(m_shellDiscovery.generation()) : QString();
+}
+
+void LaunchController::retryGameTracking()
+{
+    if (!gameUntracked())
+        return;
+    if (m_shellDiscovery.retry(m_shellClock.elapsed()) != ShellDiscoveryState::Action::Probe)
+        return;
+    emit runningGameChanged();
+    m_timer->setInterval(kShellPollIntervalMs);
+    m_timer->start();
+    pollRunningGame();
+}
+
+void LaunchController::dismissUntrackedGame(const QString& token)
+{
+    if (token.isEmpty() || token != untrackedToken()
+        || !m_shellDiscovery.dismiss(m_shellDiscovery.generation()))
+        return;
+    ++m_launchGeneration;
+    m_timer->stop();
+    m_shellGame.clear();
+    m_gameId.clear();
+    m_gameTitle.clear();
+    m_gameCoverUrl.clear();
+    m_launchStartedAt = {};
+    m_watchHints = {};
+    m_userStopped = false;
+    emit runningGameChanged();
 }
 
 void LaunchController::stopShellGame()
@@ -1178,6 +1214,7 @@ void LaunchController::stopRunningGame()
             stopShellGame();
             m_timer->start();
         } else if (action == ShellDiscoveryState::Action::Probe) {
+            emit runningGameChanged();
             m_timer->setInterval(kShellPollIntervalMs);
             m_timer->start();
             pollRunningGame();

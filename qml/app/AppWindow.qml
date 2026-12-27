@@ -722,7 +722,7 @@ MD.ApplicationWindow {
                                 Layout.bottomMargin: active ? MD.Token.spacing.small : 0
                                 // Library home hero already shows "Playing now" + Stop.
                                 active: Core.gameRunning
-                                        && !(root.pageIndex === 0 && !root.detailsOpen)
+                                        && (Core.gameUntracked || !(root.pageIndex === 0 && !root.detailsOpen))
                                 visible: active
                                 sourceComponent: RunningGameBar {
                                     gameId: Core.runningGameId

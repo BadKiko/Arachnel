@@ -1,4 +1,4 @@
-﻿#include "shell_discovery_state.h"
+#include "shell_discovery_state.h"
 #include "shell_game_match.h"
 #include <QtTest>
 
@@ -14,6 +14,7 @@ private slots:
     void noGameAndRetry();
     void errorsAndStaleEvents();
     void candidateIdentity();
+    void dismissAndRetry();
 };
 
 void ShellGameTest::delayedGameAndExit()
@@ -81,8 +82,43 @@ void ShellGameTest::candidateIdentity()
     QCOMPARE(match.uniqueChild({{9616, 8332, 102, QStringLiteral("c:\\games\\opensurge.exe")}}), 9616);
     QCOMPARE(match.uniqueChild({{1, 8332, 101, QStringLiteral("C:/games/opensurge.exe")},
                                 {2, 8332, 102, QStringLiteral("C:/games/opensurge.exe")}}), -1);
+    ShellGameMatch reversed(8332, 100, QStringLiteral("C:\\games\\opensurge.exe"));
+    QCOMPARE(reversed.uniqueChild({{9616, 8332, 102, QStringLiteral("c:/games/opensurge.exe")}}), 9616);
+    QCOMPARE(reversed.uniqueChild({{9616, 8332, 102, QStringLiteral("c:/games/extra/opensurge.exe")}}), 0);
+    QCOMPARE(reversed.uniqueChild({{9616, 8333, 102, QStringLiteral("c:/games/opensurge.exe")}}), 0);
+    QCOMPARE(reversed.uniqueChild({{9616, 8332, 99, QStringLiteral("c:/games/opensurge.exe")}}), 0);
+    QCOMPARE(reversed.uniqueChild({{1, 8332, 101, QStringLiteral("C:/games/opensurge.exe")},
+                                   {2, 8332, 102, QStringLiteral("c:\\games\\opensurge.exe")}}), -1);
     QCOMPARE(ShellGameMatch(0, 0, QStringLiteral("C:/games/opensurge.exe"))
                  .uniqueChild({{1, 0, 101, QStringLiteral("C:/games/opensurge.exe")}}), 0);
+}
+
+void ShellGameTest::dismissAndRetry()
+{
+    ShellDiscoveryState state;
+    const auto first = state.begin(0);
+    QCOMPARE(state.requestStop(1), Action::Probe);
+    QCOMPARE(state.tick(first, ShellDiscoveryState::WindowMs), Action::Untracked);
+    QCOMPARE(state.phase(), Phase::Untracked); // Cancel leaves the session untouched.
+    QCOMPARE(state.retry(6000), Action::Probe);
+    const auto retry = state.generation();
+    QVERIFY(!state.dismiss(first));
+    QCOMPARE(state.result(retry, 123, false), Action::Adopt);
+    QVERIFY(!state.dismiss(retry));
+    QCOMPARE(state.phase(), Phase::Tracked);
+    QCOMPARE(state.exited(retry, 123), Action::Exited);
+    const auto next = state.begin(7000);
+    QVERIFY(!state.dismiss(first));
+    QCOMPARE(state.tick(next, 12000), Action::Untracked);
+    QVERIFY(!state.dismiss(first));
+    QCOMPARE(state.phase(), Phase::Untracked);
+    QVERIFY(state.dismiss(next));
+    QCOMPARE(state.phase(), Phase::Idle);
+    QVERIFY(!state.dismiss(next));
+    const auto newest = state.begin(13000);
+    QCOMPARE(state.result(newest, 456, false), Action::Adopt);
+    QVERIFY(!state.dismiss(next));
+    QCOMPARE(state.phase(), Phase::Tracked);
 }
 
 QTEST_GUILESS_MAIN(ShellGameTest)

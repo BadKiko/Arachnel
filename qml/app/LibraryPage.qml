@@ -31,7 +31,7 @@ Item {
     readonly property bool heroHasRecentPlay: root.showRunningHero
         || !!(root.heroGame?.lastPlayedAt?.length)
     readonly property string heroEyebrow: showRunningHero
-        ? qsTr("Playing now")
+        ? (Core.gameUntracked ? qsTr("Game status unknown") : qsTr("Playing now"))
         : qsTr("Recently played")
     readonly property string heroTitle: {
         if (root.showRunningHero || root.heroHasRecentPlay)

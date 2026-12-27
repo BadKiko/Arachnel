@@ -189,6 +189,16 @@ bool CoreController::gameRunning() const
     return m_launchController && m_launchController->gameRunning();
 }
 
+bool CoreController::gameUntracked() const
+{
+    return m_launchController && m_launchController->gameUntracked();
+}
+
+QString CoreController::untrackedGameToken() const
+{
+    return m_launchController ? m_launchController->untrackedToken() : QString();
+}
+
 QString CoreController::runningGameId() const
 {
     return m_launchController ? m_launchController->runningGameId() : QString();

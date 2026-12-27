@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <QtGlobal>
 
@@ -51,6 +51,23 @@ public:
             m_phase = Phase::Searching;
         }
         return m_phase == Phase::Searching ? Action::Probe : Action::None;
+    }
+    Action retry(qint64 now) {
+        if (m_phase != Phase::Untracked)
+            return Action::None;
+        ++m_generation;
+        m_deadline = now + WindowMs;
+        m_stopRequested = false;
+        m_phase = Phase::Searching;
+        return Action::Probe;
+    }
+    bool dismiss(quint64 token) {
+        if (token != m_generation || m_phase != Phase::Untracked)
+            return false;
+        ++m_generation;
+        m_phase = Phase::Idle;
+        m_stopRequested = false;
+        return true;
     }
     Action exited(quint64 token, qint64 pid) {
         if (token != m_generation || m_phase != Phase::Tracked || pid != m_pid)
