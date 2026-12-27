@@ -1,5 +1,9 @@
 #include "trailer_cache.h"
 
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+#include "trailer_cache_remux_state.h"
+#endif
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -57,22 +61,30 @@ void TrailerCache::startHls(const QString& remoteUrl)
 {
     HlsJob job;
     job.remoteUrl = remoteUrl;
+    job.generation = ++m_nextHlsGeneration;
+    job.waiters.insert(remoteUrl);
     job.masterUrl = QUrl(remoteUrl);
     job.dir = hlsDirFor(remoteUrl);
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    job.remux = makeTrailerCacheRemuxState();
+#endif
     QDir(job.dir).removeRecursively();
     m_hls.insert(remoteUrl, job);
 
     QNetworkReply* reply = get(job.masterUrl);
     reply->setProperty("remoteUrl", remoteUrl);
+    reply->setProperty("hlsGeneration", QVariant::fromValue(job.generation));
+    m_hls[remoteUrl].replies.append(reply);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { handleHlsMaster(reply); });
 }
 
 void TrailerCache::handleHlsMaster(QNetworkReply* reply)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
+    const quint64 generation = reply->property("hlsGeneration").toULongLong();
     reply->deleteLater();
     auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end())
+    if (it == m_hls.end() || it->generation != generation)
         return;
     if (reply->error() != QNetworkReply::NoError) {
         failHls(remoteUrl);
@@ -143,12 +155,22 @@ void TrailerCache::handleHlsMaster(QNetworkReply* reply)
     it->variantInf = bestInf;
     it->variantUri = bestUri;
     it->audioUri = audioUri;
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    if (it->remux) {
+        // A missing or embedded rendition cannot prove whether audio would be retained.
+        if (!selectedGroup.isEmpty() && (!foundAudio || audioUri.isEmpty()))
+            it->remux->supported = false;
+        it->remux->snapshot.audioExpected = !audioUri.isEmpty();
+    }
+#endif
     it->playlistsPending = audioUri.isEmpty() ? 1 : 2;
 
-    const auto fetchPlaylist = [this, remoteUrl, master = it->masterUrl](const QString& uri,
-                                                                        const QString& localName) {
+    const auto fetchPlaylist = [this, remoteUrl, generation, master = it->masterUrl](const QString& uri,
+                                                                                    const QString& localName) {
         QNetworkReply* r = get(master.resolved(QUrl(uri)));
         r->setProperty("remoteUrl", remoteUrl);
+        r->setProperty("hlsGeneration", QVariant::fromValue(generation));
+        m_hls[remoteUrl].replies.append(r);
         connect(r, &QNetworkReply::finished, this,
                 [this, r, localName, uri]() { handleHlsPlaylist(r, localName, uri); });
     };
@@ -161,9 +183,10 @@ void TrailerCache::handleHlsPlaylist(QNetworkReply* reply, const QString& localN
                                      const QString& relUri)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
+    const quint64 generation = reply->property("hlsGeneration").toULongLong();
     reply->deleteLater();
     auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end() || it->failed)
+    if (it == m_hls.end() || it->generation != generation || it->failed)
         return;
     if (reply->error() != QNetworkReply::NoError) {
         failHls(remoteUrl);
@@ -185,6 +208,10 @@ void TrailerCache::handleHlsPlaylist(QNetworkReply* reply, const QString& localN
                 return;
             }
             it->files.append(rel);
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+            if (it->remux && rel != m.captured(1))
+                it->remux->supported = false;
+#endif
             out.append(QString(line).replace(m.captured(1), rel));
         } else if (line.startsWith(QStringLiteral("#EXT-X-KEY"))) {
             failHls(remoteUrl);   // encrypted: not ours to handle
@@ -196,6 +223,10 @@ void TrailerCache::handleHlsPlaylist(QNetworkReply* reply, const QString& localN
                 return;
             }
             it->files.append(rel);
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+            if (it->remux && rel != line)
+                it->remux->supported = false;
+#endif
             out.append(rel);
         } else {
             out.append(line);
@@ -204,12 +235,24 @@ void TrailerCache::handleHlsPlaylist(QNetworkReply* reply, const QString& localN
 
     QDir().mkpath(it->dir);
     QFile file(it->dir + QLatin1Char('/') + localName);
+    const QByteArray playlist = out.join(QLatin1Char('\n')).toUtf8();
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || file.write(out.join(QLatin1Char('\n')).toUtf8()) < 0) {
+        || file.write(playlist) != playlist.size()) {
         failHls(remoteUrl);
         return;
     }
     file.close();
+
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    if (it->remux) {
+        if (playlist.size() > 64 * 1024)
+            it->remux->supported = false;
+        else if (localName == QStringLiteral("video.m3u8"))
+            it->remux->snapshot.videoPlaylist = playlist;
+        else
+            it->remux->snapshot.audioPlaylist = playlist;
+    }
+#endif
 
     if (--it->playlistsPending == 0) {
         it->files.removeDuplicates();
@@ -232,6 +275,8 @@ void TrailerCache::pumpHls(const QString& remoteUrl)
         QUrl url = it->masterUrl.resolved(QUrl(rel));
         QNetworkReply* reply = get(url);
         reply->setProperty("remoteUrl", remoteUrl);
+        reply->setProperty("hlsGeneration", QVariant::fromValue(it->generation));
+        it->replies.append(reply);
         connect(reply, &QNetworkReply::finished, this,
                 [this, reply, rel]() { handleHlsFile(reply, rel); });
     }
@@ -240,9 +285,10 @@ void TrailerCache::pumpHls(const QString& remoteUrl)
 void TrailerCache::handleHlsFile(QNetworkReply* reply, const QString& relPath)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
+    const quint64 generation = reply->property("hlsGeneration").toULongLong();
     reply->deleteLater();
     auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end() || it->failed)
+    if (it == m_hls.end() || it->generation != generation || it->failed)
         return;
     --it->running;
     const bool ok = reply->error() == QNetworkReply::NoError
@@ -264,65 +310,23 @@ void TrailerCache::handleHlsFile(QNetworkReply* reply, const QString& relPath)
     }
     file.close();
 
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    if (it->remux)
+        captureTrailerRemuxFile(*it->remux, relPath, payload);
+#endif
+
     ++it->done;
-    emit progress(remoteUrl, double(it->done) / double(qMax(1, int(it->files.size()))));
-    pumpHls(remoteUrl);
-}
-
-void TrailerCache::finishHls(const QString& remoteUrl)
-{
-    const HlsJob job = m_hls.take(remoteUrl);
-    m_inFlight.remove(remoteUrl);
-
-    QStringList master{QStringLiteral("#EXTM3U"), QStringLiteral("#EXT-X-VERSION:7"),
-                       QStringLiteral("#EXT-X-INDEPENDENT-SEGMENTS")};
-    QString inf = job.variantInf;
-    if (!job.audioUri.isEmpty()) {
-        master.append(QStringLiteral("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Default\","
-                                     "AUTOSELECT=YES,DEFAULT=YES,URI=\"audio.m3u8\""));
-        static const QRegularExpression audioGroup(QStringLiteral("(?<=[,:])AUDIO=\"[^\"]*\""));
-        inf.replace(audioGroup, QStringLiteral("AUDIO=\"audio\""));
-    } else {
-        // No external rendition: the selected audio is in the variant, or the group is absent.
-        static const QRegularExpression firstAudio(QStringLiteral("(?<=:)AUDIO=\"[^\"]*\",?"));
-        static const QRegularExpression laterAudio(QStringLiteral(",AUDIO=\"[^\"]*\""));
-        inf.remove(firstAudio);
-        inf.remove(laterAudio);
+    const double fraction = double(it->done) / double(qMax(1, int(it->files.size())));
+    const QSet<QString> waiters = it->waiters;
+    for (const QString& waiter : waiters) {
+        const auto active = m_hls.constFind(remoteUrl);
+        if (active == m_hls.cend() || active->generation != generation)
+            break;
+        emit progress(waiter, fraction);
     }
-    master.append(inf);
-    master.append(QStringLiteral("video.m3u8"));
-
-    const QString path = job.dir + QStringLiteral("/master.m3u8");
-    const QString tmp = path + QStringLiteral(".part");
-    QFile file(tmp);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || file.write(master.join(QLatin1Char('\n')).toUtf8() + '\n') < 0) {
-        QDir(job.dir).removeRecursively();
-        emit failed(remoteUrl);
-        return;
-    }
-    file.close();
-    QFile::remove(path);
-    if (!QFile::rename(tmp, path)) {
-        QDir(job.dir).removeRecursively();
-        emit failed(remoteUrl);
-        return;
-    }
-    trimToBudget();
-    emit ready(remoteUrl, QUrl::fromLocalFile(path).toString());
-}
-
-void TrailerCache::failHls(const QString& remoteUrl)
-{
-    auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end() || it->failed)
-        return;
-    it->failed = true;
-    const QString dir = it->dir;
-    m_hls.erase(it);   // replies still running find no job and drop their data
-    m_inFlight.remove(remoteUrl);
-    QDir(dir).removeRecursively();
-    emit failed(remoteUrl);
+    const auto current = m_hls.constFind(remoteUrl);
+    if (current != m_hls.cend() && current->generation == generation)
+        pumpHls(remoteUrl);
 }
 
 } // namespace arachnel::core

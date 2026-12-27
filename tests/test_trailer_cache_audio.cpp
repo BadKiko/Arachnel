@@ -1,6 +1,7 @@
 #include "trailer_cache.h"
 
 #include <QDir>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -14,6 +15,18 @@
 #include <QUrl>
 
 using namespace arachnel::core;
+
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+namespace arachnel::core {
+unsigned trailerCacheRemuxCallsForTest();
+void trailerCacheFailNextRemuxForTest();
+void trailerCacheHoldResultForTest();
+bool trailerCacheResultHeldForTest();
+void trailerCacheReleaseResultForTest();
+bool trailerCacheReservedForTest();
+void trailerCacheSetBudgetForTest(qint64 bytes);
+}
+#endif
 
 class FixtureServer : public QTcpServer
 {
@@ -31,7 +44,8 @@ public:
                         socket->setProperty("request", request);
                         return;
                     }
-                    const QByteArray path = request.split(' ').value(1);
+                    const QByteArray target = request.split(' ').value(1);
+                    const QByteArray path = QUrl::fromEncoded(target).path().toUtf8();
                     requests.append(path);
                     const bool found = files.contains(path);
                     const QByteArray body = files.value(path);
@@ -73,6 +87,22 @@ private slots:
     void selection_data();
     void selection();
     void discardRetry();
+    void sharedKey();
+    void discardDuringProgress();
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+    void remuxFixtures_data();
+    void remuxFixtures();
+    void remuxFailureRetry();
+    void remuxRejectOutOfOrder();
+    void remuxRejectUnknownAudio();
+    void remuxNestedPaths();
+    void remuxOldCache();
+    void remuxRequiredTags_data();
+    void remuxRequiredTags();
+    void remuxBudgetAndAliases();
+    void remuxCancellation();
+    void remuxDestruction();
+#endif
 };
 
 void TrailerCacheAudioTest::selection_data()
@@ -183,6 +213,86 @@ void TrailerCacheAudioTest::discardRetry()
     QCOMPARE(failed.size(), 0);
     QCOMPARE(server.requests.count("/wanted.m3u8"), 2);
 }
+
+static void addSimpleFixture(FixtureServer& server)
+{
+    server.files.insert("/master.m3u8", "#EXTM3U\n" + variant("v720.m3u8", {}));
+    server.files.insert("/v720.m3u8", "#EXTM3U\n#EXTINF:2.0,\nsegment.m4s\n"
+                                         "#EXTINF:2.0,\nsegment2.m4s\n#EXT-X-ENDLIST\n");
+    server.files.insert("/segment.m4s", "synthetic-segment");
+    server.files.insert("/segment2.m4s", "synthetic-segment-2");
+}
+
+void TrailerCacheAudioTest::sharedKey()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    addSimpleFixture(server);
+    TrailerCache cache(nullptr, directory.path());
+    QSignalSpy ready(&cache, &TrailerCache::ready);
+    QSignalSpy failed(&cache, &TrailerCache::failed);
+    const QString base = QStringLiteral("http://127.0.0.1:%1/master.m3u8").arg(server.serverPort());
+    const QString first = base + QStringLiteral("?token=first");
+    const QString second = base + QStringLiteral("?token=second");
+    cache.prefetch(first);
+    cache.prefetch(second);
+    QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 2, 10000);
+    QCOMPARE(failed.size(), 0);
+    QCOMPARE(server.requests.count("/master.m3u8"), 1);
+    QCOMPARE(cache.localUrlFor(first), cache.localUrlFor(second));
+    QVERIFY(!cache.localUrlFor(first).isEmpty());
+    QSet<QString> notified;
+    for (const auto& args : ready) {
+        notified.insert(args.at(0).toString());
+        QCOMPARE(args.at(1).toString(), cache.localUrlFor(first));
+    }
+    QCOMPARE(notified, (QSet<QString>{first, second}));
+    cache.discard(second);
+    QVERIFY(cache.localUrlFor(first).isEmpty());
+    QVERIFY(cache.localUrlFor(second).isEmpty());
+}
+
+void TrailerCacheAudioTest::discardDuringProgress()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    addSimpleFixture(server);
+    TrailerCache cache(nullptr, directory.path());
+    QSignalSpy ready(&cache, &TrailerCache::ready);
+    QSignalSpy failed(&cache, &TrailerCache::failed);
+    const QString base = QStringLiteral("http://127.0.0.1:%1/master.m3u8").arg(server.serverPort());
+    const QString first = base + QStringLiteral("?token=first");
+    const QString second = base + QStringLiteral("?token=second");
+    bool restarted = false;
+    connect(&cache, &TrailerCache::progress, &cache, [&](const QString&, double) {
+        if (restarted)
+            return;
+        restarted = true;
+        cache.discard(second);
+        cache.prefetch(second);
+    });
+    cache.prefetch(first);
+    cache.prefetch(second);
+    QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 10000);
+    QVERIFY(restarted);
+    QCOMPARE(failed.size(), 0);
+    QCOMPARE(ready.at(0).at(0).toString(), second);
+    QCOMPARE(server.requests.count("/master.m3u8"), 2);
+    const QFileInfo master(QUrl(cache.localUrlFor(second)).toLocalFile());
+    QVERIFY(master.exists());
+    QVERIFY(QFileInfo::exists(master.dir().filePath("segment.m4s")));
+    QVERIFY(QFileInfo::exists(master.dir().filePath("segment2.m4s")));
+    QTest::qWait(100);
+    QCOMPARE(ready.size(), 1);
+}
+
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+#include "trailer_cache_remux_cases.inc"
+#endif
 
 QTEST_GUILESS_MAIN(TrailerCacheAudioTest)
 #include "test_trailer_cache_audio.moc"

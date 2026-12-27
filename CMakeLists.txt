@@ -18,8 +18,13 @@ else()
     option(ARACHNEL_LIBTORRENT_SHARED "Build libtorrent as shared library" OFF)
 endif()
 
+option(ARACHNEL_BUILD_TESTS "Build unit tests" OFF)
 option(ARACHNEL_ENABLE_TRAILER_REMUX "Build experimental trailer remux module" OFF)
-if(ARACHNEL_ENABLE_TRAILER_REMUX)
+if(ARACHNEL_BUILD_TESTS)
+    enable_testing()
+    set(ARACHNEL_REMUX_TESTS ON)
+endif()
+if(ARACHNEL_ENABLE_TRAILER_REMUX OR ARACHNEL_BUILD_TESTS)
     add_subdirectory(src/core/catalog/trailer_remux)
 endif()
 
@@ -114,6 +119,14 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/src/CMakeLists.txt)
 qt_add_executable(arachnel_app
     ${ARACHNEL_APP_SOURCES}
 )
+
+if(ARACHNEL_ENABLE_TRAILER_REMUX)
+    target_sources(arachnel_app PRIVATE
+        src/core/catalog/trailer_cache_remux.cpp
+        src/core/catalog/trailer_cache_remux_input.cpp)
+    target_compile_definitions(arachnel_app PRIVATE ARACHNEL_ENABLE_TRAILER_REMUX=1)
+    target_link_libraries(arachnel_app PRIVATE arachnel_trailer_remux)
+endif()
 
 if(WIN32)
     set_target_properties(arachnel_app PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -219,8 +232,6 @@ else()
     endif()
 endif()
 
-option(ARACHNEL_BUILD_TESTS "Build unit tests" OFF)
 if(ARACHNEL_BUILD_TESTS)
-    enable_testing()
     add_subdirectory(tests)
 endif()

@@ -50,6 +50,7 @@ set(ARACHNEL_APP_SOURCES
     src/core/catalog/cover_image_cache.cpp
     src/core/catalog/trailer_cache.cpp
     src/core/catalog/trailer_cache_hls.cpp
+    src/core/catalog/trailer_cache_hls_finish.cpp
     src/core/torrent/torrent_session.cpp
     src/core/torrent/torrent_session_poll.cpp
     src/core/torrent/torrent_settings.cpp

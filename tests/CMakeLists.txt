@@ -68,8 +68,17 @@ arachnel_add_test(test_catalog_adult
 )
 target_link_libraries(test_catalog_adult PRIVATE Qt6::Concurrent)
 
-arachnel_add_test(test_trailer_cache_audio ${_core}/catalog/trailer_cache.cpp ${_core}/catalog/trailer_cache_hls.cpp)
+arachnel_add_test(test_trailer_cache_audio ${_core}/catalog/trailer_cache.cpp
+    ${_core}/catalog/trailer_cache_hls.cpp ${_core}/catalog/trailer_cache_hls_finish.cpp)
 target_link_libraries(test_trailer_cache_audio PRIVATE Qt6::Network)
+if(ARACHNEL_ENABLE_TRAILER_REMUX)
+    target_sources(test_trailer_cache_audio PRIVATE
+        ${_core}/catalog/trailer_cache_remux.cpp ${_core}/catalog/trailer_cache_remux_input.cpp)
+    target_compile_definitions(test_trailer_cache_audio PRIVATE ARACHNEL_ENABLE_TRAILER_REMUX=1 ARACHNEL_CACHE_REMUX_TESTING=1)
+    target_link_libraries(test_trailer_cache_audio PRIVATE Qt6::Concurrent arachnel_trailer_remux)
+endif()
+
+arachnel_add_test(test_trailer_cache_remux_input ${_core}/catalog/trailer_cache_remux_input.cpp)
 
 arachnel_add_test(test_plugin_host
     ${_core}/plugins/plugin_host.cpp

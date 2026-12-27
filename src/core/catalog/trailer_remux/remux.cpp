@@ -39,6 +39,7 @@ struct Memory
     std::vector<std::uint8_t> output;
     std::int64_t pos = 0;
     const std::atomic_bool* cancel = nullptr;
+    std::size_t limit = kMaxBytes;
 };
 
 bool cancelled(const std::atomic_bool* flag)
@@ -75,7 +76,7 @@ int writeMemory(void* opaque, std::uint8_t* src, int size)
         return AVERROR_EXIT;
     if (size == 0)
         return 0;
-    if (size < 0 || m.pos < 0 || static_cast<std::uint64_t>(m.pos) + size > kMaxBytes)
+    if (size < 0 || m.pos < 0 || static_cast<std::uint64_t>(m.pos) + size > m.limit)
         return AVERROR(ENOSPC);
     const auto end = static_cast<std::size_t>(m.pos) + static_cast<std::size_t>(size);
     try {
@@ -99,7 +100,7 @@ std::int64_t seekMemory(void* opaque, std::int64_t offset, int whence)
         return length;
     whence &= ~AVSEEK_FORCE;
     std::int64_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? m.pos : whence == SEEK_END ? length : -1;
-    if (base < 0 || offset < -base || offset > static_cast<std::int64_t>(kMaxBytes) - base)
+    if (base < 0 || offset < -base || offset > static_cast<std::int64_t>(m.limit) - base)
         return AVERROR(EINVAL);
     m.pos = base + offset;
     return m.pos;
@@ -215,7 +216,8 @@ Result remux(const Input& input, const std::atomic_bool* cancel)
         result.error = Error::Cancelled;
         return result;
     }
-    if (input.video.empty() || input.audioExpected != !input.audio.empty() || input.video.size() > kMaxBytes ||
+    if (input.maxOutputBytes == 0 || input.maxOutputBytes > kMaxBytes || input.video.empty() ||
+        input.audioExpected != !input.audio.empty() || input.video.size() > kMaxBytes ||
         input.audio.size() > kMaxBytes - input.video.size() || input.durationUs <= 0 ||
         input.durationUs > 60LL * 60 * AV_TIME_BASE) {
         result.error = Error::InvalidInput;
@@ -253,6 +255,7 @@ Result remux(const Input& input, const std::atomic_bool* cancel)
     }
     Writer output;
     output.memory.cancel = cancel;
+    output.memory.limit = input.maxOutputBytes;
     if (avformat_alloc_output_context2(&output.format, nullptr, "mp4", nullptr) < 0 || !output.format)
         return result;
     output.io = makeIo(output.memory, true);
