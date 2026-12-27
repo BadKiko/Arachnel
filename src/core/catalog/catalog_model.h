@@ -89,7 +89,7 @@ public:
      */
     void replaceVisibleIndices(QVector<int> indices, bool alreadySorted);
     /** Notify a visible row that its cache entry changed. Returns false if not visible.
-     *  Empty roles → cover/metadata/players only (not all roles — avoids QML rebinding
+     *  Empty roles → visible card metadata (not all roles — avoids QML rebinding
      *  screenshotUrls/description on every cover apply). */
     bool notifyEntryChanged(const QString& id, const QList<int>& roles = {});
     Q_INVOKABLE int indexOfEntry(const QString& id) const;

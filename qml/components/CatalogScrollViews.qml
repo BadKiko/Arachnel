@@ -245,7 +245,8 @@ Item {
         cellWidth: page.cellWidth
         cellHeight: page.cellHeight
         cacheBuffer: page.cellHeight * 2
-        reuseItems: true
+        // Clear pooled delegates before this view is detached from the model.
+        reuseItems: root.catalogBound && !page.listViewMode
         boundsBehavior: Flickable.StopAtBounds
         pixelAligned: true
         interactive: true
@@ -311,7 +312,7 @@ Item {
         model: (root.catalogBound && page.listViewMode) ? Core.catalog : null
         spacing: MD.Token.spacing.extra_small
         cacheBuffer: page.listRowHeight * 3
-        reuseItems: true
+        reuseItems: root.catalogBound && page.listViewMode
         boundsBehavior: Flickable.StopAtBounds
         interactive: true
 

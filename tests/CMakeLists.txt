@@ -41,6 +41,23 @@ arachnel_add_test(test_catalog_model
 )
 target_link_libraries(test_catalog_model PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)
 
+arachnel_add_test(test_catalog_recycling
+    ${_core}/catalog/catalog_parser.cpp
+    ${_core}/catalog/catalog_model.cpp
+    ${_core}/catalog/catalog_types.cpp
+    ${_core}/catalog/catalog_genre_normalize.cpp
+    ${_core}/catalog/catalog_filter_service.cpp
+    ${_core}/catalog/catalog_search_utils.cpp
+    ${_core}/install/install_kind.cpp
+)
+target_link_libraries(test_catalog_recycling PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Concurrent)
+target_compile_definitions(test_catalog_recycling PRIVATE
+    CATALOG_TEST_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    CATALOG_TEST_MATERIAL_DIR="${CMAKE_BINARY_DIR}/qml_modules"
+)
+add_dependencies(test_catalog_recycling qml_materialplugin)
+set_tests_properties(test_catalog_recycling PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 arachnel_add_test(test_catalog_adult
     ${_core}/catalog/catalog_model.cpp
     ${_core}/catalog/catalog_types.cpp
