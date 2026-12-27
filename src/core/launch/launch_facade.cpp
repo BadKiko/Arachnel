@@ -76,6 +76,18 @@ void CoreController::stopRunningGame()
         m_launchController->stopRunningGame();
 }
 
+void CoreController::retryGameTracking()
+{
+    if (m_launchController)
+        m_launchController->retryGameTracking();
+}
+
+void CoreController::dismissUntrackedGame(const QString& token)
+{
+    if (m_launchController)
+        m_launchController->dismissUntrackedGame(token);
+}
+
 QString CoreController::gameLaunchLog() const
 {
     return m_launchController ? m_launchController->launchLogText() : QString();

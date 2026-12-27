@@ -135,7 +135,7 @@ Item {
                 anchors.right: parent.right
                 anchors.margins: MD.Token.spacing.small
                 visible: root.isRunning
-                text: qsTr("Playing")
+                text: Core.gameUntracked ? qsTr("Game status unknown") : qsTr("Playing")
                 elevated: true
                 enabled: false
             }
@@ -193,7 +193,7 @@ Item {
 
             MD.Label {
                 Layout.fillWidth: true
-                text: root.isRunning ? qsTr("Running") : root.statusLine
+                text: root.isRunning ? (Core.gameUntracked ? qsTr("Game status unknown") : qsTr("Running")) : root.statusLine
                 color: root.isRunning ? MD.Token.color.primary : MD.Token.color.on_surface_variant
                 typescale: MD.Token.typescale.label_medium
                 elide: Text.ElideRight

@@ -201,7 +201,7 @@ Item {
 
                                 MD.Label {
                                     Layout.fillWidth: true
-                                    text: qsTr("Running")
+                                    text: Core.gameUntracked ? qsTr("Game status unknown") : qsTr("Running")
                                     color: MD.Token.color.primary
                                     typescale: MD.Token.typescale.body_large
                                     elide: Text.ElideRight
@@ -260,11 +260,11 @@ Item {
 
                                 MD.Button {
                                     visible: page.showRunningHero
-                                    text: qsTr("Stop")
+                                    text: Core.gameUntracked ? qsTr("Retry tracking") : qsTr("Stop")
                                     mdState.type: MD.Enum.BtFilled
                                     mdState.backgroundColor: MD.Token.color.error
                                     mdState.textColor: MD.Token.color.on_error
-                                    onClicked: Core.stopRunningGame()
+                                    onClicked: Core.gameUntracked ? Core.retryGameTracking() : Core.stopRunningGame()
                                 }
 
                                 MD.Button {

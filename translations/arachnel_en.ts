@@ -3264,6 +3264,10 @@
         <source>More actions</source>
         <translation>More actions</translation>
     </message>
+    <message>
+        <source>Retry tracking</source>
+        <translation>Retry tracking</translation>
+    </message>
 </context>
 <context>
     <name>GameDetailsMediaPreview</name>
@@ -3889,6 +3893,14 @@
             <numerusform>%n games</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Game status unknown</translation>
+    </message>
+    <message>
+        <source>Retry tracking</source>
+        <translation>Retry tracking</translation>
+    </message>
 </context>
 <context>
     <name>LibraryEmptyState</name>
@@ -3999,6 +4011,10 @@
         <source>Running</source>
         <translation>Running</translation>
     </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Game status unknown</translation>
+    </message>
 </context>
 <context>
     <name>LibraryPage</name>
@@ -4041,6 +4057,10 @@
         <location line="+1"/>
         <source>Downloading %1%</source>
         <translation>Downloading %1%</translation>
+    </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Game status unknown</translation>
     </message>
 </context>
 <context>
@@ -4642,6 +4662,30 @@ Many multiplayer titles need an **Online Fix** (Steam API shim). The Steam plugi
         <location line="+18"/>
         <source>Stop</source>
         <translation>Stop</translation>
+    </message>
+    <message>
+        <source>Dismiss from panel?</source>
+        <translation>Dismiss from panel?</translation>
+    </message>
+    <message>
+        <source>The game may still be running. Arachnel will stop tracking it.</source>
+        <translation>The game may still be running. Arachnel will stop tracking it.</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Dismiss</translation>
+    </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Game status unknown</translation>
+    </message>
+    <message>
+        <source>Retry tracking</source>
+        <translation>Retry tracking</translation>
+    </message>
+    <message>
+        <source>Dismiss from panel</source>
+        <translation>Dismiss from panel</translation>
     </message>
 </context>
 <context>

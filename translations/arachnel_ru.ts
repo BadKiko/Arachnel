@@ -3268,6 +3268,10 @@
         <source>More actions</source>
         <translation>Ещё действия</translation>
     </message>
+    <message>
+        <source>Retry tracking</source>
+        <translation>Повторить поиск</translation>
+    </message>
 </context>
 <context>
     <name>GameDetailsMediaPreview</name>
@@ -3901,6 +3905,14 @@
             <numerusform>%n игр</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Статус игры неизвестен</translation>
+    </message>
+    <message>
+        <source>Retry tracking</source>
+        <translation>Повторить поиск</translation>
+    </message>
 </context>
 <context>
     <name>LibraryEmptyState</name>
@@ -4012,6 +4024,10 @@
         <source>Running</source>
         <translation type="unfinished">Запущена</translation>
     </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Статус игры неизвестен</translation>
+    </message>
 </context>
 <context>
     <name>LibraryPage</name>
@@ -4054,6 +4070,10 @@
         <location line="+1"/>
         <source>Downloading %1%</source>
         <translation type="unfinished">Загрузка %1%</translation>
+    </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Статус игры неизвестен</translation>
     </message>
 </context>
 <context>
@@ -4655,6 +4675,30 @@ Many multiplayer titles need an **Online Fix** (Steam API shim). The Steam plugi
         <location line="+18"/>
         <source>Stop</source>
         <translation type="unfinished">Остановить</translation>
+    </message>
+    <message>
+        <source>Dismiss from panel?</source>
+        <translation>Убрать с панели?</translation>
+    </message>
+    <message>
+        <source>The game may still be running. Arachnel will stop tracking it.</source>
+        <translation>Игра может продолжать работать. Arachnel перестанет её отслеживать.</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Убрать</translation>
+    </message>
+    <message>
+        <source>Game status unknown</source>
+        <translation>Статус игры неизвестен</translation>
+    </message>
+    <message>
+        <source>Retry tracking</source>
+        <translation>Повторить поиск</translation>
+    </message>
+    <message>
+        <source>Dismiss from panel</source>
+        <translation>Убрать с панели</translation>
     </message>
 </context>
 <context>

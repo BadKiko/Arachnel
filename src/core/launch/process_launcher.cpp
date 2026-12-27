@@ -345,10 +345,8 @@ qint64 ShellGameLaunch::tryAdoptGame()
         } while (Process32NextW(snapshot, &entry));
     }
     CloseHandle(snapshot);
-    if (incomplete) {
-        m_ambiguous = true;
+    if (incomplete)
         return -1;
-    }
     const qint64 pid = ShellGameMatch(m_shellPid, m_shellCreated, m_program).uniqueChild(candidates);
     if (pid < 0) {
         m_ambiguous = true;

@@ -37,6 +37,9 @@ public:
                      ProtonManager* protons, SteamlessService* steamless, Hooks hooks,
                      QObject* parent = nullptr);
     bool gameRunning() const { return !m_gameId.isEmpty(); }
+    bool gameUntracked() const { return gameRunning() && m_shellGame && !m_shellGameAdopted
+        && m_shellDiscovery.phase() == ShellDiscoveryState::Phase::Untracked; }
+    QString untrackedToken() const;
     QString runningGameId() const { return m_gameId; }
     QString runningGameTitle() const { return m_gameTitle; }
     QString runningGameCoverUrl() const { return m_gameCoverUrl; }
@@ -52,6 +55,8 @@ public:
     void launchGame(const QString& gameId, const QString& optionId = {});
     void setGameSelectedLaunchOption(const QString& gameId, const QString& optionId);
     void stopRunningGame();
+    void retryGameTracking();
+    void dismissUntrackedGame(const QString& token);
 
 signals:
     void runningGameChanged();

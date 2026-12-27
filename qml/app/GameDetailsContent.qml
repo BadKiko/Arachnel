@@ -403,7 +403,7 @@ Item {
                                 enabled: !page.runtimeSetupActive
                                 text: {
                                     if (page.isRunning)
-                                        return qsTr("Stop")
+                                        return Core.gameUntracked ? qsTr("Retry tracking") : qsTr("Stop")
                                     if (page.runtimeSetupActive)
                                         return Core.runtimeSetupStatus.length > 0
                                                ? Core.runtimeSetupStatus
@@ -416,7 +416,7 @@ Item {
                                 mdState.size: MD.Enum.M
                                 mdState.backgroundColor: page.isRunning ? MD.Token.color.error : detailsRoot.accent
                                 mdState.textColor: page.isRunning ? MD.Token.color.on_error : detailsRoot.accentInk
-                                onClicked: page.isRunning ? Core.stopRunningGame() : Core.launchGame(page.gameId)
+                                onClicked: page.isRunning ? (Core.gameUntracked ? Core.retryGameTracking() : Core.stopRunningGame()) : Core.launchGame(page.gameId)
                             }
 
                             DownloadProgressButton {
