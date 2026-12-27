@@ -445,6 +445,30 @@ int healWindowsInstallLayout(const QString& installPath)
         || rootInfo.canonicalFilePath() != root)
         return 0;
 
+    const QString marker = QDir(root).filePath(QStringLiteral(".arachnel-steamidra"));
+    const QFileInfo markerInfo(marker);
+    QJsonObject markerObject;
+    QString trackedPath;
+    QString initialTrackedPath;
+    if (markerInfo.isFile() && !markerInfo.isSymLink()) {
+        QFile file(marker);
+        if (file.open(QIODevice::ReadOnly)) {
+            QJsonParseError error;
+            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
+            if (error.error == QJsonParseError::NoError && doc.isObject()) {
+                markerObject = doc.object();
+                const QString path = markerObject.value(QStringLiteral("launch")).toObject()
+                                         .value(QStringLiteral("path")).toString();
+                if (safeLayoutComponents(path.split(QLatin1Char('/')))) {
+                    const QString candidate = QDir(root).filePath(path);
+                    const QFileInfo info(candidate);
+                    if (info.isFile() && !pathContainsSymlink(candidate))
+                        trackedPath = initialTrackedPath = candidate;
+                }
+            }
+        }
+    }
+
     QStringList broken;
     QDirIterator it(root, QDir::Files | QDir::Dirs | QDir::Hidden | QDir::System
                             | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
@@ -458,7 +482,6 @@ int healWindowsInstallLayout(const QString& installPath)
     });
 
     QList<QPair<QString, QString>> movedDirectories;
-    QList<QPair<QString, QString>> movedFiles;
     QStringList blockedDirectories;
     int moved = 0;
     for (const QString& original : broken) {
@@ -506,40 +529,27 @@ int healWindowsInstallLayout(const QString& installPath)
             continue;
         }
         ++moved;
+        if (!trackedPath.isEmpty()) {
+            if (directory && trackedPath.startsWith(src + QLatin1Char('/')))
+                trackedPath = dest + trackedPath.mid(src.size());
+            else if (!directory && trackedPath == src)
+                trackedPath = dest;
+        }
         if (directory)
             movedDirectories.append(qMakePair(src, dest));
-        else
-            movedFiles.append(qMakePair(QDir(root).relativeFilePath(original),
-                                        QDir(root).relativeFilePath(dest)));
     }
 
-    const QString marker = QDir(root).filePath(QStringLiteral(".arachnel-steamidra"));
-    const QFileInfo markerInfo(marker);
-    if (markerInfo.isFile() && !markerInfo.isSymLink()) {
-        QFile file(marker);
-        if (file.open(QIODevice::ReadOnly)) {
-            const QByteArray data = file.readAll();
-            file.close();
-            QJsonParseError error;
-            const QJsonDocument doc = QJsonDocument::fromJson(data, &error);
-            if (error.error == QJsonParseError::NoError && doc.isObject()) {
-                QJsonObject object = doc.object();
-                QJsonObject launch = object.value(QStringLiteral("launch")).toObject();
-                const QString path = launch.value(QStringLiteral("path")).toString();
-                for (const auto& pair : movedFiles) {
-                    if (path != pair.first)
-                        continue;
-                    launch.insert(QStringLiteral("path"), pair.second);
-                    object.insert(QStringLiteral("launch"), launch);
-                    const QByteArray encoded = QJsonDocument(object).toJson(QJsonDocument::Indented);
-                    QSaveFile out(marker);
-                    out.setDirectWriteFallback(false);
-                    if (out.open(QIODevice::WriteOnly) && out.write(encoded) == encoded.size())
-                        out.commit();
-                    break;
-                }
-            }
-        }
+    if (!trackedPath.isEmpty() && trackedPath != initialTrackedPath
+        && QFileInfo(trackedPath).isFile() && !pathContainsSymlink(trackedPath)) {
+        QJsonObject launch = markerObject.value(QStringLiteral("launch")).toObject();
+        launch.insert(QStringLiteral("path"), QDir(root).relativeFilePath(trackedPath));
+        markerObject.insert(QStringLiteral("launch"), launch);
+        const QByteArray encoded = QJsonDocument(markerObject).toJson(QJsonDocument::Indented);
+        QSaveFile out(marker);
+        out.setDirectWriteFallback(false);
+        if (!out.open(QIODevice::WriteOnly) || out.write(encoded) != encoded.size()
+            || !out.commit())
+            qWarning("Could not update the installation launch marker after moving files");
     }
     return moved;
 #endif

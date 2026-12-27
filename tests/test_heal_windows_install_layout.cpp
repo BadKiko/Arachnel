@@ -35,6 +35,10 @@ private slots:
     void normalAndIdempotent();
     void malformedMarker();
     void unsafeAndSymlinks();
+    void directoryMarkerMoves();
+    void nestedDirectoryMarkerMoves();
+    void directoryMarkerConflict();
+    void markerMissingOrSymlink();
     void windowsNoOp();
 };
 void LayoutSafety::fileConflict()
@@ -147,6 +151,85 @@ void LayoutSafety::unsafeAndSymlinks()
     QCOMPARE(get(blockedSource), QByteArray("blocked-source"));
     QCOMPARE(get(danglingSource), QByteArray("dangling-source"));
     QVERIFY(QFileInfo(danglingDestination).isSymLink());
+#endif
+}
+void LayoutSafety::directoryMarkerMoves()
+{
+#ifdef Q_OS_WIN
+    QSKIP("Backslash is a separator on Windows");
+#else
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString mark = dir.filePath(QStringLiteral(".arachnel-steamidra"));
+    const QString src = dir.filePath(QStringLiteral("Dir\\Bin/game.exe"));
+    const QString dst = dir.filePath(QStringLiteral("Dir/Bin/game.exe"));
+    QVERIFY(put(src, "correct")); QVERIFY(put(mark, marker(QStringLiteral("Dir\\Bin/game.exe"))));
+    QCOMPARE(healWindowsInstallLayout(dir.path()), 1);
+    QCOMPARE(get(dst), QByteArray("correct")); QVERIFY(!QFileInfo::exists(src));
+    QCOMPARE(QJsonDocument::fromJson(get(mark)).object()[QStringLiteral("launch")].toObject()[QStringLiteral("path")].toString(), QStringLiteral("Dir/Bin/game.exe"));
+    const QByteArray after = get(mark);
+    QCOMPARE(healWindowsInstallLayout(dir.path()), 0); QCOMPARE(get(mark), after);
+#endif
+}
+void LayoutSafety::nestedDirectoryMarkerMoves()
+{
+#ifdef Q_OS_WIN
+    QSKIP("Backslash is a separator on Windows");
+#else
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString mark = dir.filePath(QStringLiteral(".arachnel-steamidra"));
+    const QString src = dir.filePath(QStringLiteral("Dir\\Bin/Sub\\Inner/game.exe"));
+    QVERIFY(put(src, "nested")); QVERIFY(put(mark, marker(QStringLiteral("Dir\\Bin/Sub\\Inner/game.exe"))));
+    QCOMPARE(healWindowsInstallLayout(dir.path()), 2);
+    QCOMPARE(get(dir.filePath(QStringLiteral("Dir/Bin/Sub/Inner/game.exe"))), QByteArray("nested"));
+    QCOMPARE(QJsonDocument::fromJson(get(mark)).object()[QStringLiteral("launch")].toObject()[QStringLiteral("path")].toString(), QStringLiteral("Dir/Bin/Sub/Inner/game.exe"));
+    QCOMPARE(healWindowsInstallLayout(dir.path()), 0);
+#endif
+}
+void LayoutSafety::directoryMarkerConflict()
+{
+#ifdef Q_OS_WIN
+    QSKIP("Backslash is a separator on Windows");
+#else
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString mark = dir.filePath(QStringLiteral(".arachnel-steamidra"));
+    const QByteArray old = marker(QStringLiteral("Dir\\Bin/game.exe"));
+    QVERIFY(put(dir.filePath(QStringLiteral("Dir\\Bin/game.exe")), "source"));
+    QVERIFY(put(dir.filePath(QStringLiteral("Dir/Bin/game.exe")), "other")); QVERIFY(put(mark, old));
+    QCOMPARE(healWindowsInstallLayout(dir.path()), 0);
+    QCOMPARE(get(mark), old);
+    QCOMPARE(get(dir.filePath(QStringLiteral("Dir\\Bin/game.exe"))), QByteArray("source"));
+    QCOMPARE(get(dir.filePath(QStringLiteral("Dir/Bin/game.exe"))), QByteArray("other"));
+    QTemporaryDir nested; QVERIFY(nested.isValid());
+    const QString nestedMark = nested.filePath(QStringLiteral(".arachnel-steamidra"));
+    QVERIFY(put(nested.filePath(QStringLiteral("Dir\\Bin/Sub\\Inner/game.exe")), "source"));
+    QVERIFY(put(nested.filePath(QStringLiteral("Dir\\Bin/Sub/Inner/game.exe")), "other"));
+    QVERIFY(put(nestedMark, marker(QStringLiteral("Dir\\Bin/Sub\\Inner/game.exe"))));
+    QCOMPARE(healWindowsInstallLayout(nested.path()), 1);
+    QCOMPARE(get(nested.filePath(QStringLiteral("Dir/Bin/Sub\\Inner/game.exe"))), QByteArray("source"));
+    QCOMPARE(get(nested.filePath(QStringLiteral("Dir/Bin/Sub/Inner/game.exe"))), QByteArray("other"));
+    QCOMPARE(QJsonDocument::fromJson(get(nestedMark)).object()[QStringLiteral("launch")].toObject()[QStringLiteral("path")].toString(), QStringLiteral("Dir/Bin/Sub\\Inner/game.exe"));
+    QCOMPARE(healWindowsInstallLayout(nested.path()), 0);
+#endif
+}
+void LayoutSafety::markerMissingOrSymlink()
+{
+#ifdef Q_OS_WIN
+    QSKIP("Backslash is a separator on Windows");
+#else
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString mark = dir.filePath(QStringLiteral(".arachnel-steamidra"));
+    const QByteArray old = marker(QStringLiteral("Dir\\Bin/game.exe"));
+    QVERIFY(put(dir.filePath(QStringLiteral("Dir\\Bin/other.exe")), "other"));
+    QVERIFY(put(mark, old));
+    QCOMPARE(healWindowsInstallLayout(dir.path()), 1); QCOMPARE(get(mark), old);
+    QTemporaryDir dir2; QVERIFY(dir2.isValid());
+    const QString outside = dir2.filePath(QStringLiteral("outside.exe"));
+    const QString link = dir2.filePath(QStringLiteral("Dir\\Bin/game.exe"));
+    QVERIFY(put(outside, "outside")); QVERIFY(QDir().mkpath(QFileInfo(link).absolutePath()));
+    QVERIFY(QFile::link(outside, link)); QVERIFY(QFileInfo(link).isSymLink());
+    const QString mark2 = dir2.filePath(QStringLiteral(".arachnel-steamidra")); QVERIFY(put(mark2, old));
+    QCOMPARE(healWindowsInstallLayout(dir2.path()), 1); QCOMPARE(get(mark2), old);
+    QCOMPARE(get(outside), QByteArray("outside"));
 #endif
 }
 void LayoutSafety::windowsNoOp()
