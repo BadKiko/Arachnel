@@ -56,7 +56,7 @@ int main()
     const char* output = std::getenv("ARACHNEL_REMUX_OUTPUT_DIR");
     if (!fixture || !output) {
         std::cerr << "fixture and output directories required\n";
-        return 2;
+        return 77;
     }
     try {
         auto v = track(fixture, 0), a = track(fixture, 1);
