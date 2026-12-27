@@ -18,6 +18,11 @@ else()
     option(ARACHNEL_LIBTORRENT_SHARED "Build libtorrent as shared library" OFF)
 endif()
 
+option(ARACHNEL_ENABLE_TRAILER_REMUX "Build experimental trailer remux module" OFF)
+if(ARACHNEL_ENABLE_TRAILER_REMUX)
+    add_subdirectory(src/core/catalog/trailer_remux)
+endif()
+
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 
 find_package(Qt6 REQUIRED COMPONENTS
