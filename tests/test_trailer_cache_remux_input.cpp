@@ -12,8 +12,12 @@ class TrailerCacheRemuxInputTest : public QObject
 private slots:
     void acceptsCompleteSnapshots();
     void rejectsUnsupportedSnapshots();
+    void requiredTags_data();
+    void requiredTags();
     void actualFixture();
 };
+
+static TrailerRemuxSnapshot sample();
 
 static QByteArray playlist(const QByteArray& init, const QByteArray& first, const QByteArray& second)
 {
@@ -21,6 +25,35 @@ static QByteArray playlist(const QByteArray& init, const QByteArray& first, cons
            "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\""
         + init + "\"\n#EXTINF:2.000000,\n" + first + "\n#EXTINF:2.000000,\n" + second
         + "\n#EXT-X-ENDLIST\n";
+}
+
+void TrailerCacheRemuxInputTest::requiredTags_data()
+{
+    QTest::addColumn<QByteArray>("tag");
+    QTest::addColumn<bool>("duplicate");
+    QTest::addColumn<bool>("audio");
+    for (bool audio : {false, true}) {
+        for (const QByteArray& tag : {QByteArray("#EXT-X-VERSION:7\n"),
+                                      QByteArray("#EXT-X-TARGETDURATION:2\n")}) {
+            for (bool duplicate : {false, true}) {
+                const QByteArray name = (audio ? "audio-" : "video-") + tag.trimmed()
+                    + (duplicate ? "-duplicate" : "-missing");
+                QTest::newRow(name.constData()) << tag << duplicate << audio;
+            }
+        }
+    }
+}
+
+void TrailerCacheRemuxInputTest::requiredTags()
+{
+    QFETCH(QByteArray, tag);
+    QFETCH(bool, duplicate);
+    QFETCH(bool, audio);
+    auto s = sample();
+    QByteArray& playlist = audio ? s.audioPlaylist : s.videoPlaylist;
+    playlist.replace(tag, duplicate ? tag + tag : QByteArray());
+    TrailerRemuxInput result;
+    QVERIFY(!assembleTrailerRemuxInput(s, result));
 }
 
 static TrailerRemuxSnapshot sample()

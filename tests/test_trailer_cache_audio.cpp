@@ -95,6 +95,10 @@ private slots:
     void remuxFailureRetry();
     void remuxRejectOutOfOrder();
     void remuxRejectUnknownAudio();
+    void remuxNestedPaths();
+    void remuxOldCache();
+    void remuxRequiredTags_data();
+    void remuxRequiredTags();
     void remuxBudgetAndAliases();
     void remuxCancellation();
     void remuxDestruction();

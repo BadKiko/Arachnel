@@ -23,6 +23,7 @@ bool assemble(const QByteArray& playlist, const QHash<QString, QByteArray>& file
     static const QRegularExpression extinf(QStringLiteral("^#EXTINF:([0-9]+(?:\\.[0-9]+)?),$"));
     QSet<QString> used;
     bool header = false, init = false, end = false, vod = false, sequence = false;
+    bool version = false, targetDuration = false;
     bool waitingSegment = false;
     int segments = 0;
     double seconds = 0;
@@ -68,13 +69,14 @@ bool assemble(const QByteArray& playlist, const QHash<QString, QByteArray>& file
             vod = true;
         } else if (line == QStringLiteral("#EXT-X-MEDIA-SEQUENCE:0") && !sequence && !init) {
             sequence = true;
-        } else if (line == QStringLiteral("#EXT-X-VERSION:7") && !init) {
-            // Version 7 is the only supported fixture profile.
-        } else if (line.startsWith(QStringLiteral("#EXT-X-TARGETDURATION:")) && !init) {
+        } else if (line == QStringLiteral("#EXT-X-VERSION:7") && !version && !init) {
+            version = true;
+        } else if (line.startsWith(QStringLiteral("#EXT-X-TARGETDURATION:")) && !targetDuration && !init) {
             bool ok = false;
             const int target = line.mid(22).toInt(&ok);
             if (!ok || target < 1 || target > 30)
                 return false;
+            targetDuration = true;
         } else {
             return false;
         }
@@ -88,7 +90,7 @@ bool assemble(const QByteArray& playlist, const QHash<QString, QByteArray>& file
         }
     }
     duration = qRound64(seconds * 1000000.0);
-    return header && init && end && vod && sequence && duration > 0;
+    return header && init && end && vod && sequence && version && targetDuration && duration > 0;
 }
 } // namespace
 
