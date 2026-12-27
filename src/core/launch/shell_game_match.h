@@ -17,7 +17,7 @@ class ShellGameMatch {
 public:
     ShellGameMatch(qint64 shellPid, quint64 shellCreated, QString program)
         : m_shellPid(shellPid), m_shellCreated(shellCreated),
-          m_program(QDir::cleanPath(QDir::fromNativeSeparators(program))) {}
+          m_program(normalizeWindowsPath(program)) {}
 
     qint64 uniqueChild(const QVector<ShellGameCandidate>& candidates) const
     {
@@ -27,7 +27,7 @@ public:
         for (const auto& candidate : candidates) {
             if (candidate.pid <= 0 || candidate.parentPid != m_shellPid
                 || candidate.created < m_shellCreated || candidate.created == 0
-                || QDir::cleanPath(QDir::fromNativeSeparators(candidate.path))
+                || normalizeWindowsPath(candidate.path)
                        .compare(m_program, Qt::CaseInsensitive) != 0)
                 continue;
             if (found && found != candidate.pid)
@@ -38,6 +38,12 @@ public:
     }
 
 private:
+    static QString normalizeWindowsPath(QString path)
+    {
+        path.replace(QLatin1Char('\\'), QLatin1Char('/'));
+        return QDir::cleanPath(path);
+    }
+
     qint64 m_shellPid;
     quint64 m_shellCreated;
     QString m_program;

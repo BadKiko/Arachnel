@@ -82,6 +82,13 @@ void ShellGameTest::candidateIdentity()
     QCOMPARE(match.uniqueChild({{9616, 8332, 102, QStringLiteral("c:\\games\\opensurge.exe")}}), 9616);
     QCOMPARE(match.uniqueChild({{1, 8332, 101, QStringLiteral("C:/games/opensurge.exe")},
                                 {2, 8332, 102, QStringLiteral("C:/games/opensurge.exe")}}), -1);
+    ShellGameMatch reversed(8332, 100, QStringLiteral("C:\\games\\opensurge.exe"));
+    QCOMPARE(reversed.uniqueChild({{9616, 8332, 102, QStringLiteral("c:/games/opensurge.exe")}}), 9616);
+    QCOMPARE(reversed.uniqueChild({{9616, 8332, 102, QStringLiteral("c:/games/extra/opensurge.exe")}}), 0);
+    QCOMPARE(reversed.uniqueChild({{9616, 8333, 102, QStringLiteral("c:/games/opensurge.exe")}}), 0);
+    QCOMPARE(reversed.uniqueChild({{9616, 8332, 99, QStringLiteral("c:/games/opensurge.exe")}}), 0);
+    QCOMPARE(reversed.uniqueChild({{1, 8332, 101, QStringLiteral("C:/games/opensurge.exe")},
+                                   {2, 8332, 102, QStringLiteral("c:\\games\\opensurge.exe")}}), -1);
     QCOMPARE(ShellGameMatch(0, 0, QStringLiteral("C:/games/opensurge.exe"))
                  .uniqueChild({{1, 0, 101, QStringLiteral("C:/games/opensurge.exe")}}), 0);
 }
