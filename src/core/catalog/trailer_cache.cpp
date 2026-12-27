@@ -111,6 +111,13 @@ void TrailerCache::prefetch(const QString& remoteUrl)
 
     m_inFlight.insert(remoteUrl);
     if (isHls(remoteUrl)) {
+        const QString dir = hlsDirFor(remoteUrl);
+        for (auto it = m_hls.begin(); it != m_hls.end(); ++it) {
+            if (it->dir == dir) {
+                it->waiters.insert(remoteUrl);
+                return;
+            }
+        }
         startHls(remoteUrl);
         return;
     }
@@ -127,14 +134,28 @@ void TrailerCache::prefetch(const QString& remoteUrl)
 
 void TrailerCache::discard(const QString& remoteUrl)
 {
-    if (!isHttpUrl(remoteUrl) || isDash(remoteUrl) || m_inFlight.contains(remoteUrl))
+    if (!isHttpUrl(remoteUrl) || isDash(remoteUrl))
         return;
     if (!isHls(remoteUrl)) {
-        QFile::remove(filePathFor(remoteUrl));
+        if (!m_inFlight.contains(remoteUrl))
+            QFile::remove(filePathFor(remoteUrl));
         return;
     }
-    // The master goes first: without it a partly removed folder no longer counts as cached.
     const QString dir = hlsDirFor(remoteUrl);
+    for (auto it = m_hls.begin(); it != m_hls.end(); ++it) {
+        if (it->dir != dir)
+            continue;
+        const HlsJob job = it.value();
+        m_hls.erase(it);
+        for (const QString& waiter : job.waiters)
+            m_inFlight.remove(waiter);
+        for (const auto& reply : job.replies) {
+            if (reply)
+                reply->abort();
+        }
+        break;
+    }
+    // The master goes first: without it a partly removed folder no longer counts as cached.
     QFile::remove(dir + QStringLiteral("/master.m3u8"));
     QDir(dir).removeRecursively();
 }

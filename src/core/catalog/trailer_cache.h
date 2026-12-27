@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -45,6 +46,9 @@ signals:
 private:
     struct HlsJob {
         QString remoteUrl;
+        quint64 generation = 0;
+        QSet<QString> waiters;
+        QList<QPointer<QNetworkReply>> replies;
         QUrl masterUrl;
         QString dir;
         QString variantInf;
@@ -78,6 +82,7 @@ private:
     QNetworkAccessManager* m_network = nullptr;
     QSet<QString> m_inFlight;
     QHash<QString, HlsJob> m_hls;
+    quint64 m_nextHlsGeneration = 0;
 };
 
 } // namespace arachnel::core

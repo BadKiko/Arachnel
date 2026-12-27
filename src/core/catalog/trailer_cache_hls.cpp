@@ -57,6 +57,8 @@ void TrailerCache::startHls(const QString& remoteUrl)
 {
     HlsJob job;
     job.remoteUrl = remoteUrl;
+    job.generation = ++m_nextHlsGeneration;
+    job.waiters.insert(remoteUrl);
     job.masterUrl = QUrl(remoteUrl);
     job.dir = hlsDirFor(remoteUrl);
     QDir(job.dir).removeRecursively();
@@ -64,15 +66,18 @@ void TrailerCache::startHls(const QString& remoteUrl)
 
     QNetworkReply* reply = get(job.masterUrl);
     reply->setProperty("remoteUrl", remoteUrl);
+    reply->setProperty("hlsGeneration", QVariant::fromValue(job.generation));
+    m_hls[remoteUrl].replies.append(reply);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { handleHlsMaster(reply); });
 }
 
 void TrailerCache::handleHlsMaster(QNetworkReply* reply)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
+    const quint64 generation = reply->property("hlsGeneration").toULongLong();
     reply->deleteLater();
     auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end())
+    if (it == m_hls.end() || it->generation != generation)
         return;
     if (reply->error() != QNetworkReply::NoError) {
         failHls(remoteUrl);
@@ -145,10 +150,12 @@ void TrailerCache::handleHlsMaster(QNetworkReply* reply)
     it->audioUri = audioUri;
     it->playlistsPending = audioUri.isEmpty() ? 1 : 2;
 
-    const auto fetchPlaylist = [this, remoteUrl, master = it->masterUrl](const QString& uri,
-                                                                        const QString& localName) {
+    const auto fetchPlaylist = [this, remoteUrl, generation, master = it->masterUrl](const QString& uri,
+                                                                                    const QString& localName) {
         QNetworkReply* r = get(master.resolved(QUrl(uri)));
         r->setProperty("remoteUrl", remoteUrl);
+        r->setProperty("hlsGeneration", QVariant::fromValue(generation));
+        m_hls[remoteUrl].replies.append(r);
         connect(r, &QNetworkReply::finished, this,
                 [this, r, localName, uri]() { handleHlsPlaylist(r, localName, uri); });
     };
@@ -161,9 +168,10 @@ void TrailerCache::handleHlsPlaylist(QNetworkReply* reply, const QString& localN
                                      const QString& relUri)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
+    const quint64 generation = reply->property("hlsGeneration").toULongLong();
     reply->deleteLater();
     auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end() || it->failed)
+    if (it == m_hls.end() || it->generation != generation || it->failed)
         return;
     if (reply->error() != QNetworkReply::NoError) {
         failHls(remoteUrl);
@@ -232,6 +240,8 @@ void TrailerCache::pumpHls(const QString& remoteUrl)
         QUrl url = it->masterUrl.resolved(QUrl(rel));
         QNetworkReply* reply = get(url);
         reply->setProperty("remoteUrl", remoteUrl);
+        reply->setProperty("hlsGeneration", QVariant::fromValue(it->generation));
+        it->replies.append(reply);
         connect(reply, &QNetworkReply::finished, this,
                 [this, reply, rel]() { handleHlsFile(reply, rel); });
     }
@@ -240,9 +250,10 @@ void TrailerCache::pumpHls(const QString& remoteUrl)
 void TrailerCache::handleHlsFile(QNetworkReply* reply, const QString& relPath)
 {
     const QString remoteUrl = reply->property("remoteUrl").toString();
+    const quint64 generation = reply->property("hlsGeneration").toULongLong();
     reply->deleteLater();
     auto it = m_hls.find(remoteUrl);
-    if (it == m_hls.end() || it->failed)
+    if (it == m_hls.end() || it->generation != generation || it->failed)
         return;
     --it->running;
     const bool ok = reply->error() == QNetworkReply::NoError
@@ -265,14 +276,24 @@ void TrailerCache::handleHlsFile(QNetworkReply* reply, const QString& relPath)
     file.close();
 
     ++it->done;
-    emit progress(remoteUrl, double(it->done) / double(qMax(1, int(it->files.size()))));
-    pumpHls(remoteUrl);
+    const double fraction = double(it->done) / double(qMax(1, int(it->files.size())));
+    const QSet<QString> waiters = it->waiters;
+    for (const QString& waiter : waiters) {
+        const auto active = m_hls.constFind(remoteUrl);
+        if (active == m_hls.cend() || active->generation != generation)
+            break;
+        emit progress(waiter, fraction);
+    }
+    const auto current = m_hls.constFind(remoteUrl);
+    if (current != m_hls.cend() && current->generation == generation)
+        pumpHls(remoteUrl);
 }
 
 void TrailerCache::finishHls(const QString& remoteUrl)
 {
     const HlsJob job = m_hls.take(remoteUrl);
-    m_inFlight.remove(remoteUrl);
+    for (const QString& waiter : job.waiters)
+        m_inFlight.remove(waiter);
 
     QStringList master{QStringLiteral("#EXTM3U"), QStringLiteral("#EXT-X-VERSION:7"),
                        QStringLiteral("#EXT-X-INDEPENDENT-SEGMENTS")};
@@ -298,18 +319,24 @@ void TrailerCache::finishHls(const QString& remoteUrl)
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
         || file.write(master.join(QLatin1Char('\n')).toUtf8() + '\n') < 0) {
         QDir(job.dir).removeRecursively();
-        emit failed(remoteUrl);
+        for (const QString& waiter : job.waiters)
+            emit failed(waiter);
         return;
     }
     file.close();
     QFile::remove(path);
     if (!QFile::rename(tmp, path)) {
         QDir(job.dir).removeRecursively();
-        emit failed(remoteUrl);
+        for (const QString& waiter : job.waiters)
+            emit failed(waiter);
         return;
     }
     trimToBudget();
-    emit ready(remoteUrl, QUrl::fromLocalFile(path).toString());
+    for (const QString& waiter : job.waiters) {
+        if (!QFileInfo::exists(path))
+            break;
+        emit ready(waiter, QUrl::fromLocalFile(path).toString());
+    }
 }
 
 void TrailerCache::failHls(const QString& remoteUrl)
@@ -317,12 +344,17 @@ void TrailerCache::failHls(const QString& remoteUrl)
     auto it = m_hls.find(remoteUrl);
     if (it == m_hls.end() || it->failed)
         return;
-    it->failed = true;
-    const QString dir = it->dir;
-    m_hls.erase(it);   // replies still running find no job and drop their data
-    m_inFlight.remove(remoteUrl);
-    QDir(dir).removeRecursively();
-    emit failed(remoteUrl);
+    const HlsJob job = it.value();
+    m_hls.erase(it);
+    for (const QString& waiter : job.waiters)
+        m_inFlight.remove(waiter);
+    for (const auto& reply : job.replies) {
+        if (reply)
+            reply->abort();
+    }
+    QDir(job.dir).removeRecursively();
+    for (const QString& waiter : job.waiters)
+        emit failed(waiter);
 }
 
 } // namespace arachnel::core
