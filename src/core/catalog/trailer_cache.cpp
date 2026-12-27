@@ -1,5 +1,9 @@
 #include "trailer_cache.h"
 
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+#include "trailer_cache_remux_state.h"
+#endif
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -12,11 +16,18 @@
 
 #include <utility>
 
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+#include <atomic>
+#endif
+
 namespace arachnel::core {
 
 namespace {
 constexpr qint64 kMaxTrailerBytes = 40LL * 1024 * 1024;   // a store "highlight" is a few MB
 constexpr qint64 kCacheBudgetBytes = 512LL * 1024 * 1024;
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+std::atomic<qint64> testCacheBudget{kCacheBudgetBytes};
+#endif
 
 bool isHttpUrl(const QString& url)
 {
@@ -44,11 +55,28 @@ qint64 entrySize(const QFileInfo& info)
 }
 } // namespace
 
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+void trailerCacheSetBudgetForTest(qint64 bytes)
+{
+    testCacheBudget.store(bytes > 0 ? bytes : kCacheBudgetBytes);
+}
+#endif
+
 TrailerCache::TrailerCache(QObject* parent, QString cacheDirectory)
     : QObject(parent)
     , m_cacheDirectory(std::move(cacheDirectory))
     , m_network(new QNetworkAccessManager(this))
 {
+}
+
+TrailerCache::~TrailerCache()
+{
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    for (const HlsJob& job : std::as_const(m_hls)) {
+        if (job.remux)
+            job.remux->cancelled.store(true);
+    }
+#endif
 }
 
 bool TrailerCache::isHls(const QString& url)
@@ -90,6 +118,18 @@ QString TrailerCache::localUrlFor(const QString& remoteUrl) const
     // The master playlist is written last, so its presence means every piece is there.
     const QString path = isHls(remoteUrl) ? hlsDirFor(remoteUrl) + QStringLiteral("/master.m3u8")
                                           : filePathFor(remoteUrl);
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    if (isHls(remoteUrl)) {
+        const QString dir = hlsDirFor(remoteUrl);
+        for (const HlsJob& job : m_hls) {
+            if (job.dir == dir && job.remuxRunning)
+                return {};
+        }
+        const QString mp4 = dir + QStringLiteral("/remux.mp4");
+        if (QFileInfo(path).size() > 0 && QFileInfo(mp4).size() > 0)
+            return QUrl::fromLocalFile(mp4).toString();
+    }
+#endif
     return QFileInfo(path).size() > 0 ? QUrl::fromLocalFile(path).toString() : QString();
 }
 
@@ -147,6 +187,10 @@ void TrailerCache::discard(const QString& remoteUrl)
             continue;
         const HlsJob job = it.value();
         m_hls.erase(it);
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+        if (job.remux)
+            job.remux->cancelled.store(true);
+#endif
         for (const QString& waiter : job.waiters)
             m_inFlight.remove(waiter);
         for (const auto& reply : job.replies) {
@@ -199,8 +243,17 @@ void TrailerCache::handleFinished(QNetworkReply* reply)
     emit ready(remoteUrl, QUrl::fromLocalFile(path).toString());
 }
 
-void TrailerCache::trimToBudget()
+bool TrailerCache::trimToBudget(qint64 reserve)
 {
+    qint64 budget = kCacheBudgetBytes;
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+    budget = testCacheBudget.load();
+#endif
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+    // Include the in-progress staging file and leave headroom for its maximum growth.
+    if (trailerRemuxWorking())
+        reserve = qMax(reserve, 32LL * 1024 * 1024);
+#endif
     const QFileInfoList entries =
         QDir(cacheDir()).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
     QList<qint64> sizes;
@@ -210,20 +263,27 @@ void TrailerCache::trimToBudget()
         total += sizes.last();
     }
     // Newest first: drop from the old end until it fits (the newest trailer always stays).
-    for (int i = static_cast<int>(entries.size()) - 1; i > 0 && total > kCacheBudgetBytes; --i) {
+    for (int i = static_cast<int>(entries.size()) - 1; i > 0 && total > budget - reserve; --i) {
         const QFileInfo& f = entries.at(i);
+#ifdef ARACHNEL_ENABLE_TRAILER_REMUX
+        if (trailerRemuxWorking() && f.fileName().startsWith(QStringLiteral("remux-work-")))
+            continue;
+#endif
         if (f.isDir()) {
             bool busy = false;
             for (const HlsJob& job : std::as_const(m_hls))
                 busy = busy || job.dir == f.absoluteFilePath();
             if (busy)
                 continue;
-            QDir(f.absoluteFilePath()).removeRecursively();
+            if (!QDir(f.absoluteFilePath()).removeRecursively())
+                continue;
         } else {
-            QFile::remove(f.absoluteFilePath());
+            if (!QFile::remove(f.absoluteFilePath()))
+                continue;
         }
         total -= sizes.at(i);
     }
+    return reserve >= 0 && reserve <= budget && total <= budget - reserve;
 }
 
 } // namespace arachnel::core

@@ -74,6 +74,11 @@ int main()
             return 1;
         }
         save(fs::path(output) / "video.mp4", video.mp4);
+        Input limited = input;
+        limited.maxOutputBytes = 1;
+        const auto tooLarge = remux(limited);
+        if (tooLarge.error == Error::None || !tooLarge.mp4.empty())
+            return 1;
         auto missingVideo = track(fixture, 0, 3);
         auto missingAudio = track(fixture, 1, 3);
         auto missingStart = track(fixture, 0, 0);

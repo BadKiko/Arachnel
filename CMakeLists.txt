@@ -120,6 +120,14 @@ qt_add_executable(arachnel_app
     ${ARACHNEL_APP_SOURCES}
 )
 
+if(ARACHNEL_ENABLE_TRAILER_REMUX)
+    target_sources(arachnel_app PRIVATE
+        src/core/catalog/trailer_cache_remux.cpp
+        src/core/catalog/trailer_cache_remux_input.cpp)
+    target_compile_definitions(arachnel_app PRIVATE ARACHNEL_ENABLE_TRAILER_REMUX=1)
+    target_link_libraries(arachnel_app PRIVATE arachnel_trailer_remux)
+endif()
+
 if(WIN32)
     set_target_properties(arachnel_app PROPERTIES WIN32_EXECUTABLE TRUE)
 

@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstddef>
 #include <span>
 #include <vector>
 
@@ -17,6 +18,7 @@ struct Input
     std::span<const std::uint8_t> audio;
     bool audioExpected = false;
     std::int64_t durationUs = 0;
+    std::size_t maxOutputBytes = 160U * 1024U * 1024U;
 };
 
 struct Result

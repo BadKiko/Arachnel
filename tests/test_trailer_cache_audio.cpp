@@ -1,6 +1,7 @@
 #include "trailer_cache.h"
 
 #include <QDir>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -14,6 +15,18 @@
 #include <QUrl>
 
 using namespace arachnel::core;
+
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+namespace arachnel::core {
+unsigned trailerCacheRemuxCallsForTest();
+void trailerCacheFailNextRemuxForTest();
+void trailerCacheHoldResultForTest();
+bool trailerCacheResultHeldForTest();
+void trailerCacheReleaseResultForTest();
+bool trailerCacheReservedForTest();
+void trailerCacheSetBudgetForTest(qint64 bytes);
+}
+#endif
 
 class FixtureServer : public QTcpServer
 {
@@ -76,6 +89,16 @@ private slots:
     void discardRetry();
     void sharedKey();
     void discardDuringProgress();
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+    void remuxFixtures_data();
+    void remuxFixtures();
+    void remuxFailureRetry();
+    void remuxRejectOutOfOrder();
+    void remuxRejectUnknownAudio();
+    void remuxBudgetAndAliases();
+    void remuxCancellation();
+    void remuxDestruction();
+#endif
 };
 
 void TrailerCacheAudioTest::selection_data()
@@ -262,6 +285,10 @@ void TrailerCacheAudioTest::discardDuringProgress()
     QTest::qWait(100);
     QCOMPARE(ready.size(), 1);
 }
+
+#ifdef ARACHNEL_CACHE_REMUX_TESTING
+#include "trailer_cache_remux_cases.inc"
+#endif
 
 QTEST_GUILESS_MAIN(TrailerCacheAudioTest)
 #include "test_trailer_cache_audio.moc"
