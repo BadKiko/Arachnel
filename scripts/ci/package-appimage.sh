@@ -6,6 +6,39 @@ BUILD="${BUILD_DIR:-${ROOT}/build-linux}"
 DIST="${DIST_DIR:-${ROOT}/dist-linux}"
 APPDIR="${DIST}/AppDir"
 VERSION="${ARACHNEL_VERSION:-dev}"
+REMUX_MODE="${ARACHNEL_ENABLE_TRAILER_REMUX:-OFF}"
+REMUX_MODE="${REMUX_MODE^^}"
+if [[ "${REMUX_MODE}" != ON && "${REMUX_MODE}" != OFF ]]; then
+  echo "ERROR: ARACHNEL_ENABLE_TRAILER_REMUX must be ON or OFF" >&2
+  exit 1
+fi
+if [[ "${REMUX_MODE}" == ON ]]; then
+  PKG_CONFIG_BIN="$(command -v "${PKG_CONFIG:-pkg-config}" || true)"
+  if [[ -z "${PKG_CONFIG_BIN}" ]] || ! "${PKG_CONFIG_BIN}" --exists libavformat libavcodec libavutil; then
+    echo "ERROR: remux ON requires pkg-config and FFmpeg development packages" >&2
+    exit 1
+  fi
+  versions=()
+  for module in libavformat libavcodec libavutil; do
+    version="$("${PKG_CONFIG_BIN}" --modversion "${module}")"
+    include_dir="$("${PKG_CONFIG_BIN}" --variable=includedir "${module}")"
+    library_dir="$("${PKG_CONFIG_BIN}" --variable=libdir "${module}")"
+    if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ || ! -f "${include_dir}/${module}/${module#lib}.h" ]]; then
+      echo "ERROR: invalid version or missing public header for ${module}" >&2
+      exit 1
+    fi
+    if [[ ! -f "${library_dir}/${module}.so" && ! -f "${library_dir}/${module}.a" ]]; then
+      echo "ERROR: missing development library for ${module}" >&2
+      exit 1
+    fi
+    versions+=("${version%%.*}")
+  done
+  if [[ ! -f "$("${PKG_CONFIG_BIN}" --variable=includedir libavutil)/libavutil/avconfig.h" ]] ||
+     [[ "${versions[*]}" != "60 60 58" && "${versions[*]}" != "61 61 59" ]]; then
+    echo "ERROR: incompatible FFmpeg versions or missing generated avconfig.h" >&2
+    exit 1
+  fi
+fi
 
 export BUILD_DIR="${BUILD}"
 export QT_QML_MATERIAL_IMPORT_PATH="${BUILD}/qml_modules"
@@ -29,7 +62,20 @@ CMAKE_ARGS=(
   -DFETCHCONTENT_BASE_DIR="${FETCH_DIR}"
   -DARACHNEL_VERSION="${VERSION}"
   -DARACHNEL_FAST_BUILD=OFF
+  -DARACHNEL_ENABLE_TRAILER_REMUX:BOOL="${REMUX_MODE}"
+  -UARACHNEL_FFMPEG_INCLUDE_DIR
+  -UARACHNEL_FFMPEG_CONFIG_INCLUDE_DIR
+  -UARACHNEL_AVFORMAT_LIBRARY
+  -UARACHNEL_AVCODEC_LIBRARY
+  -UARACHNEL_AVUTIL_LIBRARY
+  '-UFFMPEG_*'
+  -U__pkg_config_checked_FFMPEG
+  -UPKG_CONFIG_EXECUTABLE
+  -UPKG_CONFIG_ARGN
 )
+if [[ "${REMUX_MODE}" == ON ]]; then
+  CMAKE_ARGS+=("-DPKG_CONFIG_EXECUTABLE:FILEPATH=${PKG_CONFIG_BIN}")
+fi
 if [[ -n "${CMAKE_C_COMPILER_LAUNCHER:-}" ]]; then
   CMAKE_ARGS+=(-DCMAKE_C_COMPILER_LAUNCHER="${CMAKE_C_COMPILER_LAUNCHER}")
 fi
@@ -38,6 +84,10 @@ if [[ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ]]; then
 fi
 
 cmake "${CMAKE_ARGS[@]}"
+if ! grep -Fxq "ARACHNEL_ENABLE_TRAILER_REMUX:BOOL=${REMUX_MODE}" "${BUILD}/CMakeCache.txt"; then
+  echo "ERROR: CMake did not configure ARACHNEL_ENABLE_TRAILER_REMUX=${REMUX_MODE}" >&2
+  exit 1
+fi
 
 echo "==> Build arachnel_app"
 cmake --build "${BUILD}" --target arachnel_app -j"$(nproc)"
