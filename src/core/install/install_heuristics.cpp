@@ -191,6 +191,52 @@ QString selectManualInstallExecutable(const QString& rootDir, const QString& gam
     return findGameExecutableInTree(rootDir, gameTitle);
 }
 
+#ifdef Q_OS_LINUX
+namespace {
+
+bool validManualLinuxExecutable(const QString& rootDir, const QString& path)
+{
+    if (path != path.trimmed())
+        return false;
+    const QFileInfo rootInfo(rootDir);
+    const QFileInfo candidate(path);
+    const QString root = rootInfo.canonicalFilePath();
+    const QString target = candidate.canonicalFilePath();
+    if (!rootInfo.isDir() || root.isEmpty() || target.isEmpty() || !candidate.isFile())
+        return false;
+    const QString prefix = root.endsWith(QLatin1Char('/')) ? root : root + QLatin1Char('/');
+    const auto excluded = [](const QFileInfo& info) {
+        return isExcludedGameExecutable(info.fileName())
+            || isExcludedGameExecutable(info.completeBaseName() + QStringLiteral(".exe"));
+    };
+    if (!target.startsWith(prefix, Qt::CaseSensitive)
+        || excluded(candidate) || excluded(QFileInfo(target)))
+        return false;
+    // PE executables are launched by Proton and need not have the Unix execute bit.
+    return candidate.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) == 0
+        || candidate.isExecutable();
+}
+
+} // namespace
+
+QString selectManualLinuxExecutable(const QString& rootDir, const QString& gameTitle,
+                                    const QString& existingOverride, const QString& previousInstall,
+                                    const QString& selectedFile)
+{
+    if (!selectedFile.isEmpty())
+        return validManualLinuxExecutable(rootDir, selectedFile) ? selectedFile : QString();
+    const QString root = QFileInfo(rootDir).canonicalFilePath();
+    if (!root.isEmpty() && root == QFileInfo(previousInstall).canonicalFilePath()
+        && validManualLinuxExecutable(rootDir, existingOverride))
+        return existingOverride;
+
+    const QString executable = findGameExecutableInTree(rootDir, gameTitle);
+    if (validManualLinuxExecutable(rootDir, executable))
+        return executable;
+    return {};
+}
+#endif
+
 QString findSetupExecutableInTree(const QString& rootDir)
 {
     QString bestPath;

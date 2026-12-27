@@ -1,4 +1,5 @@
 #include "core_controller_impl.h"
+#include "manual_install_snapshot.h"
 
 namespace arachnel::core {
 
@@ -236,39 +237,60 @@ void CoreController::offerManualInstallForJob(const JobEntry& job)
 
 void CoreController::confirmManualInstall(const QString& jobId)
 {
-    const JobEntry* job = m_jobStore.jobById(jobId);
-    if (!job)
+    const JobEntry* jobPtr = m_jobStore.jobById(jobId);
+    if (!jobPtr)
         return;
+    const ManualInstallSnapshot snapshot(*jobPtr, m_libraryStore.gameById(jobPtr->entryId));
+    const JobEntry& job = snapshot.job;
+    const auto stillCurrent = [&]() {
+        return snapshot.matches(m_jobStore.jobById(jobId), m_libraryStore.gameById(job.entryId));
+    };
 
-    if (job->savePath.isEmpty() || !QDir(job->savePath).exists()) {
+    if (job.savePath.isEmpty() || !QDir(job.savePath).exists()) {
         showNotice(QCoreApplication::translate("Core", "Download files not found"));
         return;
     }
 
-    const QString installFolder = browseInstallFolder(job->savePath);
-    if (installFolder.isEmpty())
+    const QString installFolder = browseInstallFolder(job.savePath);
+    if (installFolder.isEmpty() || !stillCurrent())
         return;
 
-    const auto entry = resolveCatalogEntry(job->entryId, job->sourceId, job);
+    const auto entry = resolveCatalogEntry(job.entryId, job.sourceId, &job);
     if (!entry) {
         showNotice(QCoreApplication::translate("Core", "Could not find game to install"));
         return;
     }
 
-    const LibraryGame* existing = m_libraryStore.gameById(job->entryId);
-    const QString executable = selectManualInstallExecutable(
-        installFolder, entry->title, existing ? existing->executableOverride : QString(),
-        existing ? existing->installPath : QString());
+    const QString& existingOverride = snapshot.executableOverride;
+    const QString& previousInstall = snapshot.installPath;
+#if defined(Q_OS_LINUX)
+    QString executable = selectManualLinuxExecutable(installFolder, entry->title, existingOverride,
+                                                     previousInstall);
+    if (executable.isEmpty()) {
+        const QString selected = browseGameExecutable({}, installFolder);
+        if (selected.isEmpty() || !stillCurrent())
+            return;
+        executable = selectManualLinuxExecutable(installFolder, entry->title, existingOverride,
+                                                 previousInstall, selected);
+    }
+#else
+    const QString executable = selectManualInstallExecutable(installFolder, entry->title,
+                                                              existingOverride, previousInstall);
+#endif
     if (executable.isEmpty()) {
         showNotice(QCoreApplication::translate(
             "Core", "No game executable found in %1").arg(installFolder));
         return;
     }
 
-    const InstallKind kind = detectInstallKindForEntry(job->sourceId, job->savePath);
-    commitInstalledCatalogGame(*entry, job->sourceId, job->savePath, job->libraryId, installFolder,
+    if (!snapshot.canCommit(m_jobStore.jobById(jobId), m_libraryStore.gameById(job.entryId),
+                            installFolder, executable))
+        return;
+
+    const InstallKind kind = detectInstallKindForEntry(job.sourceId, job.savePath);
+    commitInstalledCatalogGame(*entry, job.sourceId, job.savePath, job.libraryId, installFolder,
                                kind);
-    setGameExecutableOverride(job->entryId, executable);
+    setGameExecutableOverride(job.entryId, executable);
     m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("completed"),
                                    QCoreApplication::translate("Core", "Installed"));
     showNotice(QCoreApplication::translate("Core", "Manual install complete for %1").arg(entry->title));
