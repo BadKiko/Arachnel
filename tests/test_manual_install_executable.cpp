@@ -1,4 +1,5 @@
 #include "install_heuristics.h"
+#include "manual_install_snapshot.h"
 
 #include <QDir>
 #include <QFile>
@@ -13,9 +14,11 @@ private slots:
     void titleAndPlayerChoice();
     void nestedAndFallback();
     void staleAndOtherInstalls();
+    void modalSnapshot();
 #ifdef Q_OS_LINUX
     void nativeSavedChoice();
     void nativeExplicitSelection();
+    void nativeWhitespace();
 #endif
 };
 
@@ -70,6 +73,44 @@ void ManualInstallTest::staleAndOtherInstalls()
     QVERIFY(selectManualInstallExecutable(oldDir, QStringLiteral("Old"), excluded, oldDir).isEmpty());
     QVERIFY(QDir().mkpath(oldDir + QStringLiteral("/folder.exe")));
     QVERIFY(selectManualInstallExecutable(oldDir, QStringLiteral("Old"), oldDir + QStringLiteral("/folder.exe"), oldDir).isEmpty());
+}
+
+void ManualInstallTest::modalSnapshot()
+{
+    JobEntry job;
+    job.id = QStringLiteral("job");
+    job.entryId = QStringLiteral("game");
+    job.status = QStringLiteral("completed");
+    job.savePath = QStringLiteral("/download");
+    job.createdAt = QStringLiteral("first");
+    LibraryGame game;
+    game.installPath = QStringLiteral("/old");
+    game.executableOverride = QStringLiteral("/old/game");
+    const ManualInstallSnapshot snapshot(job, &game);
+    const QString folder = QStringLiteral("/new");
+    const QString executable = QStringLiteral("/new/game");
+    QVERIFY(snapshot.matches(&job, &game));
+    QVERIFY(snapshot.canCommit(&job, &game, folder, executable));
+    QVERIFY(!snapshot.canCommit(&job, &game, {}, executable));
+    QVERIFY(!snapshot.canCommit(&job, &game, folder, {}));
+    QVERIFY(!snapshot.matches(nullptr, &game));
+    JobEntry paused = job;
+    paused.status = QStringLiteral("paused");
+    QVERIFY(!snapshot.canCommit(&paused, &game, folder, executable));
+    JobEntry replaced = job;
+    replaced.createdAt = QStringLiteral("second");
+    QVERIFY(!snapshot.matches(&replaced, &game));
+    LibraryGame changed = game;
+    changed.installPath = QStringLiteral("/other");
+    QVERIFY(!snapshot.matches(&job, &changed));
+    changed = game;
+    changed.executableOverride = QStringLiteral("/old/new-choice");
+    QVERIFY(!snapshot.canCommit(&job, &changed, folder, executable));
+    const ManualInstallSnapshot beforeAdded(job, nullptr);
+    QVERIFY(!beforeAdded.matches(&job, &game));
+    QVERIFY(!snapshot.matches(&job, nullptr));
+    QCOMPARE(game.installPath, QStringLiteral("/old"));
+    QCOMPARE(game.executableOverride, QStringLiteral("/old/game"));
 }
 
 #ifdef Q_OS_LINUX
@@ -135,6 +176,24 @@ void ManualInstallTest::nativeExplicitSelection()
     QCOMPARE(selectManualLinuxExecutable(root, QStringLiteral("Game"), {}, {}), oldExe);
     QCOMPARE(selectManualLinuxExecutable(root, QStringLiteral("Game"), native, root), native);
     QCOMPARE(selectManualLinuxExecutable(root, QStringLiteral("Game"), {}, {}, image), image);
+}
+
+void ManualInstallTest::nativeWhitespace()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString plain = dir.filePath(QStringLiteral("game"));
+    const QString trailing = dir.filePath(QStringLiteral("game "));
+    const QString inside = dir.filePath(QStringLiteral("nice game"));
+    const auto perms = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
+    QVERIFY(makeFile(plain, 1));
+    QVERIFY(makeFile(trailing, 2));
+    QVERIFY(makeFile(inside, 3));
+    QVERIFY(QFile::setPermissions(plain, perms));
+    QVERIFY(QFile::setPermissions(trailing, perms));
+    QVERIFY(QFile::setPermissions(inside, perms));
+    QVERIFY(selectManualLinuxExecutable(dir.path(), QStringLiteral("Game"), {}, {}, trailing).isEmpty());
+    QCOMPARE(selectManualLinuxExecutable(dir.path(), QStringLiteral("Game"), {}, {}, inside), inside);
 }
 
 #endif

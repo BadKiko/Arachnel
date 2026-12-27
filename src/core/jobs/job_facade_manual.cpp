@@ -1,4 +1,5 @@
 #include "core_controller_impl.h"
+#include "manual_install_snapshot.h"
 
 namespace arachnel::core {
 
@@ -239,7 +240,11 @@ void CoreController::confirmManualInstall(const QString& jobId)
     const JobEntry* jobPtr = m_jobStore.jobById(jobId);
     if (!jobPtr)
         return;
-    const JobEntry job = *jobPtr;
+    const ManualInstallSnapshot snapshot(*jobPtr, m_libraryStore.gameById(jobPtr->entryId));
+    const JobEntry& job = snapshot.job;
+    const auto stillCurrent = [&]() {
+        return snapshot.matches(m_jobStore.jobById(jobId), m_libraryStore.gameById(job.entryId));
+    };
 
     if (job.savePath.isEmpty() || !QDir(job.savePath).exists()) {
         showNotice(QCoreApplication::translate("Core", "Download files not found"));
@@ -247,7 +252,7 @@ void CoreController::confirmManualInstall(const QString& jobId)
     }
 
     const QString installFolder = browseInstallFolder(job.savePath);
-    if (installFolder.isEmpty())
+    if (installFolder.isEmpty() || !stillCurrent())
         return;
 
     const auto entry = resolveCatalogEntry(job.entryId, job.sourceId, &job);
@@ -256,16 +261,14 @@ void CoreController::confirmManualInstall(const QString& jobId)
         return;
     }
 
-    const LibraryGame* existing = m_libraryStore.gameById(job.entryId);
-    const bool hadExisting = existing != nullptr;
-    const QString existingOverride = existing ? existing->executableOverride : QString();
-    const QString previousInstall = existing ? existing->installPath : QString();
+    const QString& existingOverride = snapshot.executableOverride;
+    const QString& previousInstall = snapshot.installPath;
 #if defined(Q_OS_LINUX)
     QString executable = selectManualLinuxExecutable(installFolder, entry->title, existingOverride,
                                                      previousInstall);
     if (executable.isEmpty()) {
         const QString selected = browseGameExecutable({}, installFolder);
-        if (selected.isEmpty())
+        if (selected.isEmpty() || !stillCurrent())
             return;
         executable = selectManualLinuxExecutable(installFolder, entry->title, existingOverride,
                                                  previousInstall, selected);
@@ -280,16 +283,8 @@ void CoreController::confirmManualInstall(const QString& jobId)
         return;
     }
 
-    // Modal file dialogs can run nested event loops that update or remove the job.
-    const JobEntry* current = m_jobStore.jobById(jobId);
-    const LibraryGame* currentGame = m_libraryStore.gameById(job.entryId);
-    if (!current || current->entryId != job.entryId || current->sourceId != job.sourceId
-        || current->createdAt != job.createdAt || current->kind != job.kind
-        || current->status != job.status || current->savePath != job.savePath
-        || current->libraryId != job.libraryId
-        || (currentGame != nullptr) != hadExisting
-        || (currentGame && (currentGame->executableOverride != existingOverride
-                            || currentGame->installPath != previousInstall)))
+    if (!snapshot.canCommit(m_jobStore.jobById(jobId), m_libraryStore.gameById(job.entryId),
+                            installFolder, executable))
         return;
 
     const InstallKind kind = detectInstallKindForEntry(job.sourceId, job.savePath);

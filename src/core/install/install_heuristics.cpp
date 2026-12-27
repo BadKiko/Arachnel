@@ -196,8 +196,10 @@ namespace {
 
 bool validManualLinuxExecutable(const QString& rootDir, const QString& path)
 {
+    if (path != path.trimmed())
+        return false;
     const QFileInfo rootInfo(rootDir);
-    const QFileInfo candidate(path.trimmed());
+    const QFileInfo candidate(path);
     const QString root = rootInfo.canonicalFilePath();
     const QString target = candidate.canonicalFilePath();
     if (!rootInfo.isDir() || root.isEmpty() || target.isEmpty() || !candidate.isFile())
