@@ -58,6 +58,26 @@ target_compile_definitions(test_catalog_recycling PRIVATE
 add_dependencies(test_catalog_recycling qml_materialplugin)
 set_tests_properties(test_catalog_recycling PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+get_filename_component(_qt_prefix "${Qt6Core_DIR}/../../.." ABSOLUTE)
+find_program(ARACHNEL_QML_TEST_RUNNER NAMES qmltestrunner
+    HINTS "${_qt_prefix}/bin" "${_qt_prefix}/libexec")
+if(ARACHNEL_QML_TEST_RUNNER)
+    foreach(_scale IN ITEMS 1 1.25)
+        string(REPLACE "." "_" _scale_name "${_scale}")
+        add_test(NAME test_catalog_filter_${_scale_name}
+            COMMAND ${CMAKE_COMMAND}
+                "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+                "-DSTAGE_DIR=${CMAKE_CURRENT_BINARY_DIR}/catalog_filter_${_scale_name}"
+                "-DMATERIAL_QML_DIR=${CMAKE_BINARY_DIR}/qml_modules"
+                "-DMATERIAL_BINARY_DIR=${CMAKE_BINARY_DIR}"
+                "-DQML_RUNNER=${ARACHNEL_QML_TEST_RUNNER}"
+                "-DSCALE_FACTOR=${_scale}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/catalog_filter/run.cmake")
+    endforeach()
+else()
+    message(WARNING "qmltestrunner not found; catalog filter GUI tests are unavailable")
+endif()
+
 arachnel_add_test(test_catalog_adult
     ${_core}/catalog/catalog_model.cpp
     ${_core}/catalog/catalog_types.cpp

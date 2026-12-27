@@ -14,6 +14,7 @@ ColumnLayout {
     default property alias controls: holder.data
 
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     Layout.leftMargin: MD.Token.spacing.large
     Layout.rightMargin: MD.Token.spacing.large
     spacing: MD.Token.spacing.small
@@ -46,6 +47,7 @@ ColumnLayout {
     ColumnLayout {
         id: holder
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         spacing: MD.Token.spacing.small
     }
 }

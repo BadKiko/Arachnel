@@ -10,6 +10,34 @@ MD.BottomSheet {
 
     sheetType: MD.Enum.BottomSheetModal
 
+    function focusSheetItem(forward) {
+        const window = root.Window.window
+        const current = window && window.activeFocusItem ? window.activeFocusItem : root
+        let next = current.nextItemInFocusChain(forward)
+        const first = next
+        while (next) {
+            let parent = next
+            while (parent && parent !== root)
+                parent = parent.parent
+            if (parent === root && next !== root) {
+                next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+                return
+            }
+            next = next.nextItemInFocusChain(forward)
+            if (next === first)
+                break
+        }
+    }
+
+    Keys.onTabPressed: function(event) {
+        root.focusSheetItem(!(event.modifiers & Qt.ShiftModifier))
+        event.accepted = true
+    }
+    Keys.onBacktabPressed: function(event) {
+        root.focusSheetItem(false)
+        event.accepted = true
+    }
+
     property int draftSize: 0
     property int draftRecency: 0
     property bool draftHasAddons: false
@@ -177,6 +205,8 @@ MD.BottomSheet {
             }
 
             MD.Button {
+                id: clearButton
+                KeyNavigation.backtab: applyButton
                 mdState.type: MD.Enum.BtText
                 text: qsTr("Clear all")
                 enabled: root.draftActive
@@ -219,13 +249,30 @@ MD.BottomSheet {
                 }
             }
 
+            DragHandler {
+                target: null
+                xAxis.enabled: false
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                 | PointerDevice.TouchScreen | PointerDevice.Stylus
+                property real startingY: 0
+                onActiveChanged: if (active) startingY = filterScroll.contentY
+                onActiveTranslationChanged: {
+                    if (active)
+                        filterScroll.contentY = Math.max(0, Math.min(
+                            filterScroll.contentHeight - filterScroll.height,
+                            startingY - activeTranslation.y))
+                }
+            }
+
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: function (event) {
                     const delta = event.pixelDelta.y || event.angleDelta.y
+                    const limit = Math.max(1, filterScroll.height / 2)
+                    const step = Math.max(-limit, Math.min(limit, delta))
                     filterScroll.contentY = Math.max(0, Math.min(
                         filterScroll.contentHeight - filterScroll.height,
-                        filterScroll.contentY - delta))
+                        filterScroll.contentY - step))
                 }
             }
 
@@ -256,6 +303,9 @@ MD.BottomSheet {
                     modified: root.draftGenre.length > 0
 
                     AppTextField {
+                        id: genreField
+                        objectName: "catalogGenreSearch"
+                        KeyNavigation.backtab: clearButton.enabled ? clearButton : applyButton
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search genres")
                         text: root.genreSearch
@@ -393,6 +443,8 @@ MD.BottomSheet {
         }
 
         MD.Button {
+            id: applyButton
+            KeyNavigation.tab: clearButton.enabled ? clearButton : genreField
             objectName: "catalogFilterApply"
             Layout.fillWidth: true
             Layout.leftMargin: MD.Token.spacing.large
