@@ -75,3 +75,5 @@ arachnel_add_test(test_manual_install_executable
 arachnel_add_test(test_shell_game_match)
 
 arachnel_add_test(test_heal_windows_install_layout ${_core}/util/file_utils.cpp)
+
+arachnel_add_test(test_heal_unity_atomic ${_core}/util/file_utils.cpp)

@@ -299,8 +299,25 @@ QByteArray firstJsonObject(const QByteArray& data)
     return {};
 }
 
+bool pathContainsSymlink(const QString& path)
+{
+    QString current = QFileInfo(path).absoluteFilePath();
+    while (!current.isEmpty()) {
+        const QFileInfo info(current);
+        if (info.isSymLink())
+            return true;
+        const QString parent = info.dir().absolutePath();
+        if (parent == current)
+            break;
+        current = parent;
+    }
+    return false;
+}
+
 bool healUnityScriptingAssembliesFile(const QString& jsonPath)
 {
+    if (pathContainsSymlink(jsonPath))
+        return false;
     QFile file(jsonPath);
     if (!file.open(QIODevice::ReadOnly))
         return false;
@@ -345,15 +362,18 @@ bool healUnityScriptingAssembliesFile(const QString& jsonPath)
     if (!leftoverBytes && !swappedSteamworks)
         return false;
 
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    const QByteArray output = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    QSaveFile out(jsonPath);
+    out.setDirectWriteFallback(false);
+    if (!out.open(QIODevice::WriteOnly) || out.write(output) != output.size())
         return false;
-    file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
-    return true;
+    return out.commit();
 }
 
 int healUnityScriptingAssemblies(const QString& installPath)
 {
-    if (installPath.isEmpty() || !QFileInfo::exists(installPath))
+    if (installPath.isEmpty() || !QFileInfo::exists(installPath)
+        || pathContainsSymlink(installPath))
         return 0;
 
     int repaired = 0;
