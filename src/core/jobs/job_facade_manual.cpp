@@ -236,39 +236,66 @@ void CoreController::offerManualInstallForJob(const JobEntry& job)
 
 void CoreController::confirmManualInstall(const QString& jobId)
 {
-    const JobEntry* job = m_jobStore.jobById(jobId);
-    if (!job)
+    const JobEntry* jobPtr = m_jobStore.jobById(jobId);
+    if (!jobPtr)
         return;
+    const JobEntry job = *jobPtr;
 
-    if (job->savePath.isEmpty() || !QDir(job->savePath).exists()) {
+    if (job.savePath.isEmpty() || !QDir(job.savePath).exists()) {
         showNotice(QCoreApplication::translate("Core", "Download files not found"));
         return;
     }
 
-    const QString installFolder = browseInstallFolder(job->savePath);
+    const QString installFolder = browseInstallFolder(job.savePath);
     if (installFolder.isEmpty())
         return;
 
-    const auto entry = resolveCatalogEntry(job->entryId, job->sourceId, job);
+    const auto entry = resolveCatalogEntry(job.entryId, job.sourceId, &job);
     if (!entry) {
         showNotice(QCoreApplication::translate("Core", "Could not find game to install"));
         return;
     }
 
-    const LibraryGame* existing = m_libraryStore.gameById(job->entryId);
-    const QString executable = selectManualInstallExecutable(
-        installFolder, entry->title, existing ? existing->executableOverride : QString(),
-        existing ? existing->installPath : QString());
+    const LibraryGame* existing = m_libraryStore.gameById(job.entryId);
+    const bool hadExisting = existing != nullptr;
+    const QString existingOverride = existing ? existing->executableOverride : QString();
+    const QString previousInstall = existing ? existing->installPath : QString();
+#if defined(Q_OS_LINUX)
+    QString executable = selectManualLinuxExecutable(installFolder, entry->title, existingOverride,
+                                                     previousInstall);
+    if (executable.isEmpty()) {
+        const QString selected = browseGameExecutable({}, installFolder);
+        if (selected.isEmpty())
+            return;
+        executable = selectManualLinuxExecutable(installFolder, entry->title, existingOverride,
+                                                 previousInstall, selected);
+    }
+#else
+    const QString executable = selectManualInstallExecutable(installFolder, entry->title,
+                                                              existingOverride, previousInstall);
+#endif
     if (executable.isEmpty()) {
         showNotice(QCoreApplication::translate(
             "Core", "No game executable found in %1").arg(installFolder));
         return;
     }
 
-    const InstallKind kind = detectInstallKindForEntry(job->sourceId, job->savePath);
-    commitInstalledCatalogGame(*entry, job->sourceId, job->savePath, job->libraryId, installFolder,
+    // Modal file dialogs can run nested event loops that update or remove the job.
+    const JobEntry* current = m_jobStore.jobById(jobId);
+    const LibraryGame* currentGame = m_libraryStore.gameById(job.entryId);
+    if (!current || current->entryId != job.entryId || current->sourceId != job.sourceId
+        || current->createdAt != job.createdAt || current->kind != job.kind
+        || current->status != job.status || current->savePath != job.savePath
+        || current->libraryId != job.libraryId
+        || (currentGame != nullptr) != hadExisting
+        || (currentGame && (currentGame->executableOverride != existingOverride
+                            || currentGame->installPath != previousInstall)))
+        return;
+
+    const InstallKind kind = detectInstallKindForEntry(job.sourceId, job.savePath);
+    commitInstalledCatalogGame(*entry, job.sourceId, job.savePath, job.libraryId, installFolder,
                                kind);
-    setGameExecutableOverride(job->entryId, executable);
+    setGameExecutableOverride(job.entryId, executable);
     m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("completed"),
                                    QCoreApplication::translate("Core", "Installed"));
     showNotice(QCoreApplication::translate("Core", "Manual install complete for %1").arg(entry->title));
