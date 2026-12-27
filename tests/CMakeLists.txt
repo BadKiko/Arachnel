@@ -24,6 +24,9 @@ endfunction()
 arachnel_add_test(test_plugin_install_queue ${_core}/plugins/plugin_install_queue.cpp)
 arachnel_add_test(test_plugin_archive_tools)
 
+arachnel_add_test(test_trailer_cache_audio ${_core}/catalog/trailer_cache.cpp ${_core}/catalog/trailer_cache_hls.cpp)
+target_link_libraries(test_trailer_cache_audio PRIVATE Qt6::Network)
+
 arachnel_add_test(test_plugin_host
     ${_core}/plugins/plugin_host.cpp
     ${_core}/plugins/plugin_host_async.cpp
