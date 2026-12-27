@@ -39,6 +39,7 @@ namespace arachnel::core {
 
 namespace {
 constexpr int kPollIntervalMs = 1500;
+constexpr int kShellPollIntervalMs = 200;
 constexpr int kOnlineFixPollIntervalMs = 400;
 constexpr int kOnlineFixWatchMs = 20000;
 constexpr int kOnlineFixEarlyExitMs = 12000;
@@ -218,7 +219,8 @@ LaunchController::LaunchController(LibraryModel* library, SettingsStore* setting
 }
 
 void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
-                                   bool watchingOnlineFix, const WineErrorWatchHints& watchHints)
+                                   bool watchingOnlineFix, const WineErrorWatchHints& watchHints,
+                                   QSharedPointer<ShellGameLaunch> shellGame)
 {
     if (m_hooks.touchLastPlayed)
         m_hooks.touchLastPlayed(game.id);
@@ -228,6 +230,8 @@ void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
     m_gameTitle = game.title;
     m_gameCoverUrl = game.coverUrl;
     m_processId = processId;
+    m_shellGame = std::move(shellGame);
+    m_shellGameAdopted = false;
     m_launchStartedAt = QDateTime::currentDateTime();
     m_watchingOnlineFix = watchingOnlineFix;
     m_watchHints = watchHints;
@@ -235,17 +239,35 @@ void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
     m_userStopped = false;
     m_onlineFixWatchUntil =
         watchingOnlineFix ? m_launchStartedAt.addMSecs(kOnlineFixWatchMs) : QDateTime();
-    m_timer->setInterval(watchingOnlineFix ? kOnlineFixPollIntervalMs : kPollIntervalMs);
-    logLine(QCoreApplication::translate("Core", "Game process started (PID %1)")
-                .arg(processId > 0 ? QString::number(processId)
-                                   : QCoreApplication::translate("Core", "n/a")));
+    if (m_shellGame) {
+        m_shellClock.start();
+        m_shellDiscovery.begin(m_shellClock.elapsed());
+        m_timer->setInterval(kShellPollIntervalMs);
+        logLine(QCoreApplication::translate("Core", "Starting game process"));
+    } else {
+        m_timer->setInterval(watchingOnlineFix ? kOnlineFixPollIntervalMs : kPollIntervalMs);
+        logLine(QCoreApplication::translate("Core", "Game process started (PID %1)")
+                    .arg(processId > 0 ? QString::number(processId)
+                                       : QCoreApplication::translate("Core", "n/a")));
+    }
     emit runningGameChanged();
-    processId > 0 ? m_timer->start() : m_timer->stop();
+    (processId > 0 || m_shellGame) ? m_timer->start() : m_timer->stop();
+    if (m_shellGame) {
+        const quint64 generation = m_launchGeneration;
+        QTimer::singleShot(0, this, [this, generation]() {
+            if (generation == m_launchGeneration && m_shellGame)
+                pollRunningGame();
+        });
+    }
 }
 
 void LaunchController::terminateTrackedLaunch()
 {
     if (m_processId > 0) {
+        if (m_shellGameAdopted) {
+            ProcessTracker::terminateProcess(m_processId);
+            return;
+        }
         for (qint64 pid : relatedLaunchPids(m_processId, m_watchHints)) {
             if (pid > 0)
                 ProcessTracker::terminateProcess(pid);
@@ -302,6 +324,8 @@ void LaunchController::clearRunning(bool allowOnlineFixFallback, bool suppressQu
     m_gameTitle.clear();
     m_gameCoverUrl.clear();
     m_processId = 0;
+    m_shellGame.clear();
+    m_shellGameAdopted = false;
     m_launchStartedAt = {};
     m_watchingOnlineFix = false;
     m_onlineFixWatchUntil = {};
@@ -577,8 +601,69 @@ bool LaunchController::hasLaunchLog(const QString& gameId) const
     return !path.isEmpty() && QFileInfo::exists(path) && QFileInfo(path).size() > 0;
 }
 
+void LaunchController::notifyUntracked()
+{
+    m_timer->stop();
+    const QString message = QCoreApplication::translate(
+        "Core", "Could not track the game process. It may still be running.");
+    logLine(message);
+    if (m_hooks.notice)
+        m_hooks.notice(message);
+}
+
+void LaunchController::stopShellGame()
+{
+    if (ProcessTracker::terminateAdoptedProcess(m_processId)) {
+        m_userStopped = true;
+    } else {
+        const QString message = QCoreApplication::translate(
+            "Core", "Could not stop the game process. It may still be running.");
+        logLine(message);
+        if (m_hooks.notice)
+            m_hooks.notice(message);
+    }
+}
+
 void LaunchController::pollRunningGame()
 {
+    using Action = ShellDiscoveryState::Action;
+    if (m_shellGame && !m_shellGameAdopted) {
+        const quint64 token = m_shellDiscovery.generation();
+        const Action tick = m_shellDiscovery.tick(token, m_shellClock.elapsed());
+        if (tick == Action::Untracked) {
+            notifyUntracked();
+            return;
+        }
+        if (tick != Action::Probe)
+            return;
+        const qint64 pid = m_shellGame->tryAdoptGame();
+        const Action result = m_shellDiscovery.result(token, pid, pid < 0);
+        if (result == Action::Untracked) {
+            notifyUntracked();
+            return;
+        }
+        if (result != Action::Adopt && result != Action::Terminate)
+            return;
+        m_processId = pid;
+        m_shellGameAdopted = true;
+        m_sawGameExecutable = true;
+        m_timer->setInterval(kPollIntervalMs);
+        logLine(QCoreApplication::translate("Core", "Game process started (PID %1)").arg(pid));
+        if (result == Action::Terminate)
+            stopShellGame();
+    }
+    if (m_shellGameAdopted) {
+        int exitCode = -1;
+        if (!ProcessTracker::isProcessRunning(m_processId, &exitCode)) {
+            if (exitCode == -1) {
+                notifyUntracked();
+                return;
+            }
+            m_shellDiscovery.exited(m_shellDiscovery.generation(), m_processId);
+            clearRunning(false, false, exitCode);
+        }
+        return;
+    }
     if (m_processId <= 0)
         return;
 
@@ -733,11 +818,12 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
     logLine(QCoreApplication::translate("Core", "Install path: %1").arg(game->installPath));
     logLine(QCoreApplication::translate("Core", "Source: %1").arg(game->sourceId));
 
+    const quint64 generation = ++m_launchGeneration;
     LibraryGame gameCopyBase = *game;
     if (!optionId.isEmpty())
         gameCopyBase.selectedLaunchOptionId = optionId;
-    QTimer::singleShot(0, this, [this, gameId, gameCopyBase]() {
-        if (m_library->gameById(gameId) == nullptr)
+    QTimer::singleShot(0, this, [this, gameId, gameCopyBase, generation]() {
+        if (generation != m_launchGeneration || m_library->gameById(gameId) == nullptr)
             return;
         LibraryGame gameCopy = gameCopyBase;
         if (!gameCopy.installPath.isEmpty()) {
@@ -1057,7 +1143,9 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
 
         QString error;
         qint64 processId = 0;
-        if (!ProcessLauncher::launch(resolved, &error, &processId, launchLogFilePath())) {
+        QSharedPointer<ShellGameLaunch> shellGame;
+        if (!ProcessLauncher::launch(resolved, &error, &processId, launchLogFilePath(),
+                                     !overlayBefore.enabled, &shellGame)) {
             logLine(QCoreApplication::translate("Core", "Failed to start process: %1")
                         .arg(error.isEmpty()
                                  ? QCoreApplication::translate("Core", "unknown error")
@@ -1069,8 +1157,12 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
             }
             return;
         }
-        QTimer::singleShot(0, this, [this, gameCopy, processId, watchOnlineFix, watchHints]() {
-            markRunning(gameCopy, processId, watchOnlineFix, watchHints);
+        QTimer::singleShot(0, this, [this, gameCopy, processId, watchOnlineFix, watchHints, shellGame, generation]() {
+            if (generation != m_launchGeneration) {
+                ProcessTracker::release(processId);
+                return;
+            }
+            markRunning(gameCopy, processId, watchOnlineFix, watchHints, shellGame);
         });
     });
 }
@@ -1080,6 +1172,19 @@ void LaunchController::stopRunningGame()
     if (!gameRunning())
         return;
     arachnel::logBreadcrumb(QStringLiteral("stop"), m_gameId);
+    if (m_shellGame) {
+        const auto action = m_shellDiscovery.requestStop(m_shellClock.elapsed());
+        if (action == ShellDiscoveryState::Action::Terminate) {
+            stopShellGame();
+            m_timer->start();
+        } else if (action == ShellDiscoveryState::Action::Probe) {
+            m_timer->setInterval(kShellPollIntervalMs);
+            m_timer->start();
+            pollRunningGame();
+        }
+        return;
+    }
+    ++m_launchGeneration;
     m_userStopped = true;
     m_watchingOnlineFix = false;
     terminateTrackedLaunch();

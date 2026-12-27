@@ -2,11 +2,14 @@
 
 #include "library_model.h"
 #include "wine_error_probe.h"
+#include "shell_discovery_state.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
+#include <QSharedPointer>
 #include <functional>
 
 namespace arachnel::core {
@@ -15,6 +18,7 @@ class PluginHost;
 class ProtonManager;
 class SettingsStore;
 class SteamlessService;
+class ShellGameLaunch;
 
 class LaunchController : public QObject
 {
@@ -59,10 +63,13 @@ signals:
 
 private:
     void markRunning(const LibraryGame& game, qint64 processId, bool watchingOnlineFix,
-                     const WineErrorWatchHints& watchHints);
+                     const WineErrorWatchHints& watchHints,
+                     QSharedPointer<ShellGameLaunch> shellGame = {});
     void clearRunning(bool allowOnlineFixFallback, bool suppressQuickExitLog = false,
                      int exitCode = -1);
     void pollRunningGame();
+    void notifyUntracked();
+    void stopShellGame();
     void handleOnlineFixLaunchFailure(const QString& gameId, const QString& reason);
     void terminateTrackedLaunch();
     void logLine(const QString& line);
@@ -89,6 +96,11 @@ private:
     bool m_userStopped = false;
     QDateTime m_onlineFixWatchUntil;
     WineErrorWatchHints m_watchHints;
+    QSharedPointer<ShellGameLaunch> m_shellGame;
+    bool m_shellGameAdopted = false;
+    ShellDiscoveryState m_shellDiscovery;
+    QElapsedTimer m_shellClock;
+    quint64 m_launchGeneration = 0;
 };
 
 } // namespace arachnel::core

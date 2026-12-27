@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <limits>
+
 namespace arachnel::core {
 
 namespace {
@@ -82,7 +84,7 @@ bool isExcludedGameExecutable(const QString& fileName)
 QString findGameExecutableInTree(const QString& rootDir, const QString& gameTitle)
 {
     QString bestPath;
-    qint64 bestScore = -1;
+    qint64 bestScore = std::numeric_limits<qint64>::min();
 
     QString cleanTitleCompact;
     if (!gameTitle.isEmpty()) {
@@ -163,6 +165,30 @@ QString findGameExecutableInTree(const QString& rootDir, const QString& gameTitl
     }
 
     return bestPath;
+}
+
+QString selectManualInstallExecutable(const QString& rootDir, const QString& gameTitle,
+                                      const QString& existingOverride,
+                                      const QString& previousInstall)
+{
+    const QFileInfo rootInfo(rootDir);
+    const QFileInfo previousInfo(previousInstall);
+    const QFileInfo overrideInfo(existingOverride.trimmed());
+    const QString root = rootInfo.canonicalFilePath();
+    const QString previous = previousInfo.canonicalFilePath();
+    const QString candidate = overrideInfo.canonicalFilePath();
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity pathCase = Qt::CaseSensitive;
+#endif
+    if (!root.isEmpty() && rootInfo.isDir() && root.compare(previous, pathCase) == 0
+        && overrideInfo.isFile() && overrideInfo.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) == 0
+        && !isExcludedGameExecutable(overrideInfo.fileName())
+        && candidate.startsWith(root + QLatin1Char('/'), pathCase)) {
+        return existingOverride;
+    }
+    return findGameExecutableInTree(rootDir, gameTitle);
 }
 
 QString findSetupExecutableInTree(const QString& rootDir)

@@ -1303,6 +1303,18 @@
         <translation>Runtime install did not register in the Proton prefix: %1</translation>
     </message>
     <message>
+        <source>Starting game process</source>
+        <translation>Starting game process</translation>
+    </message>
+    <message>
+        <source>Could not track the game process. It may still be running.</source>
+        <translation>Could not track the game process. It may still be running.</translation>
+    </message>
+    <message>
+        <source>Could not stop the game process. It may still be running.</source>
+        <translation>Could not stop the game process. It may still be running.</translation>
+    </message>
+    <message>
         <location filename="../src/core/launch/launch_controller.cpp" line="-581"/>
         <source>Game process started (PID %1)</source>
         <translation>Game process started (PID %1)</translation>

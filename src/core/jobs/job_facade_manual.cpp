@@ -249,16 +249,19 @@ void CoreController::confirmManualInstall(const QString& jobId)
     if (installFolder.isEmpty())
         return;
 
-    const QString executable = findGameExecutableInTree(installFolder);
-    if (executable.isEmpty()) {
-        showNotice(QCoreApplication::translate(
-            "Core", "No game executable found in %1").arg(installFolder));
-        return;
-    }
-
     const auto entry = resolveCatalogEntry(job->entryId, job->sourceId, job);
     if (!entry) {
         showNotice(QCoreApplication::translate("Core", "Could not find game to install"));
+        return;
+    }
+
+    const LibraryGame* existing = m_libraryStore.gameById(job->entryId);
+    const QString executable = selectManualInstallExecutable(
+        installFolder, entry->title, existing ? existing->executableOverride : QString(),
+        existing ? existing->installPath : QString());
+    if (executable.isEmpty()) {
+        showNotice(QCoreApplication::translate(
+            "Core", "No game executable found in %1").arg(installFolder));
         return;
     }
 

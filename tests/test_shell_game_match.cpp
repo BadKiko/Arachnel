@@ -1,0 +1,89 @@
+﻿#include "shell_discovery_state.h"
+#include "shell_game_match.h"
+#include <QtTest>
+
+using namespace arachnel::core;
+using Action = ShellDiscoveryState::Action;
+using Phase = ShellDiscoveryState::Phase;
+
+class ShellGameTest : public QObject {
+    Q_OBJECT
+private slots:
+    void delayedGameAndExit();
+    void stopWhileWaiting();
+    void noGameAndRetry();
+    void errorsAndStaleEvents();
+    void candidateIdentity();
+};
+
+void ShellGameTest::delayedGameAndExit()
+{
+    ShellDiscoveryState state;
+    const auto token = state.begin(0);
+    QCOMPARE(state.tick(token, 0), Action::Probe);
+    QCOMPARE(state.result(token, 0, false), Action::None);
+    QCOMPARE(state.tick(token, 1800), Action::Probe);
+    QCOMPARE(state.result(token, 9616, false), Action::Adopt);
+    QCOMPARE(state.phase(), Phase::Tracked);
+    QCOMPARE(state.exited(token, 8332), Action::None);
+    QCOMPARE(state.exited(token, 9616), Action::Exited);
+    QCOMPARE(state.phase(), Phase::Exited);
+}
+
+void ShellGameTest::stopWhileWaiting()
+{
+    ShellDiscoveryState state;
+    const auto token = state.begin(10);
+    QCOMPARE(state.requestStop(11), Action::Probe);
+    QCOMPARE(state.result(token, 0, false), Action::None);
+    QCOMPARE(state.phase(), Phase::Searching);
+    QCOMPARE(state.result(token, 9628, false), Action::Terminate);
+    QCOMPARE(state.phase(), Phase::Tracked);
+    QCOMPARE(state.requestStop(20), Action::Terminate);
+    QCOMPARE(state.exited(token, 9628), Action::Exited);
+}
+
+void ShellGameTest::noGameAndRetry()
+{
+    ShellDiscoveryState state;
+    const auto token = state.begin(0);
+    QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs - 1), Action::Probe);
+    QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs), Action::Untracked);
+    QCOMPARE(state.phase(), Phase::Untracked);
+    QCOMPARE(state.tick(token, 9000), Action::None);
+    QCOMPARE(state.requestStop(10000), Action::Probe);
+    const auto retry = state.generation();
+    QVERIFY(retry != token);
+    QCOMPARE(state.result(token, 7, false), Action::None);
+    QCOMPARE(state.result(retry, 8, false), Action::Terminate);
+    QCOMPARE(state.exited(retry, 8), Action::Exited);
+}
+
+void ShellGameTest::errorsAndStaleEvents()
+{
+    ShellDiscoveryState state;
+    const auto old = state.begin(0);
+    QCOMPARE(state.result(old, -1, true), Action::Untracked);
+    QCOMPARE(state.phase(), Phase::Untracked);
+    const auto current = state.begin(200);
+    QCOMPARE(state.result(old, 99, false), Action::None);
+    QCOMPARE(state.exited(old, 99), Action::None);
+    QCOMPARE(state.result(current, 22, false), Action::Adopt);
+    QCOMPARE(state.exited(old, 22), Action::None);
+    QCOMPARE(state.exited(current, 22), Action::Exited);
+}
+
+void ShellGameTest::candidateIdentity()
+{
+    ShellGameMatch match(8332, 100, QStringLiteral("C:/games/opensurge.exe"));
+    QCOMPARE(match.uniqueChild({{44, 99, 50, QStringLiteral("C:/games/opensurge.exe")},
+                                {45, 8332, 101, QStringLiteral("C:/other/opensurge.exe")}}), 0);
+    QCOMPARE(match.uniqueChild({{9616, 8332, 102, QStringLiteral("c:\\games\\opensurge.exe")}}), 9616);
+    QCOMPARE(match.uniqueChild({{1, 8332, 101, QStringLiteral("C:/games/opensurge.exe")},
+                                {2, 8332, 102, QStringLiteral("C:/games/opensurge.exe")}}), -1);
+    QCOMPARE(ShellGameMatch(0, 0, QStringLiteral("C:/games/opensurge.exe"))
+                 .uniqueChild({{1, 0, 101, QStringLiteral("C:/games/opensurge.exe")}}), 0);
+}
+
+QTEST_GUILESS_MAIN(ShellGameTest)
+#include "test_shell_game_match.moc"

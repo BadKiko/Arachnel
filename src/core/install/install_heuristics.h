@@ -9,6 +9,9 @@ namespace arachnel::core {
 
 bool isExcludedGameExecutable(const QString& fileName);
 QString findGameExecutableInTree(const QString& rootDir, const QString& gameTitle = {});
+QString selectManualInstallExecutable(const QString& rootDir, const QString& gameTitle,
+                                      const QString& existingOverride,
+                                      const QString& previousInstall);
 QString findSetupExecutableInTree(const QString& rootDir);
 bool isInnoSetupExecutable(const QString& setupPath);
 QString findDownloadContentRoot(const QString& downloadPath);
