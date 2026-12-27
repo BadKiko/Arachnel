@@ -25,7 +25,7 @@ class TrailerCache : public QObject
     Q_OBJECT
 
 public:
-    explicit TrailerCache(QObject* parent = nullptr);
+    explicit TrailerCache(QObject* parent = nullptr, QString cacheDirectory = {});
 
     /** file: URL when the clip is on disk, otherwise empty. */
     QString localUrlFor(const QString& remoteUrl) const;
@@ -74,6 +74,7 @@ private:
     void finishHls(const QString& remoteUrl);
     void failHls(const QString& remoteUrl);
 
+    QString m_cacheDirectory;
     QNetworkAccessManager* m_network = nullptr;
     QSet<QString> m_inFlight;
     QHash<QString, HlsJob> m_hls;
