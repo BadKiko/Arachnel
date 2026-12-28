@@ -63,3 +63,44 @@ export CMAKE_PREFIX_PATH=/path/to/Qt/6.x.y/gcc_64
 Skip system `libtorrent` unless you also have Boost headers. Otherwise let CMake fetch it.
 
 </details>
+
+<details>
+<summary><strong>Optional trailer remux</strong></summary>
+
+`run.ps1` and `scripts/ci/package-appimage.sh` accept
+`ARACHNEL_ENABLE_TRAILER_REMUX=ON` or `OFF` (default `OFF`). An unset value
+also selects `OFF` on the next configure. No FFmpeg development files are
+needed when it is off.
+
+On Windows, `ON` requires `ARACHNEL_FFMPEG_INCLUDE_DIR` for public FFmpeg
+headers, `ARACHNEL_FFMPEG_CONFIG_INCLUDE_DIR` for the generated
+`libavutil/avconfig.h`, and `ARACHNEL_AVFORMAT_LIBRARY`,
+`ARACHNEL_AVCODEC_LIBRARY`, `ARACHNEL_AVUTIL_LIBRARY` for matching import
+libraries. On Linux, `ON` uses `pkg-config` for `libavformat`, `libavcodec`,
+and `libavutil`; the supported major sets are 60/60/58 and 61/61/59. Headers,
+libraries and deployed runtime versions must match. See the CMake module for
+the exact runtime version check.
+
+For example, after setting the five Windows SDK variables listed above:
+
+```powershell
+$env:ARACHNEL_ENABLE_TRAILER_REMUX = 'ON'
+.\run.ps1 --package
+```
+
+On Linux, point `PKG_CONFIG_PATH` (or `PKG_CONFIG` for the executable) at the
+matching development packages if necessary, then use:
+
+```bash
+ARACHNEL_ENABLE_TRAILER_REMUX=ON bash scripts/ci/package-appimage.sh
+```
+
+The option only controls building the integration. A shippable package still
+needs compatible FFmpeg runtime dependencies, component notices, artifact
+verification, and CI coverage; it is not enabled by default in CI. Isolated
+argument and cache checks are `tests/test_remux_run_args.ps1` (Windows, set
+`CMAKE_PREFIX_PATH` to a Qt MinGW kit) and
+`bash tests/test_remux_package_args.sh` (Linux). These use temporary stub
+projects and intentionally stop before building or packaging the app.
+
+</details>

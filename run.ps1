@@ -9,6 +9,46 @@ $DIST_DIR = Join-Path $ROOT "dist-win"
 $env:QT_QML_MATERIAL_IMPORT_PATH = Join-Path $BUILD_DIR "qml_modules"
 $env:QML2_IMPORT_PATH = Join-Path $BUILD_DIR "qml_modules"
 
+function Get-RemuxOptions {
+    $value = [Environment]::GetEnvironmentVariable("ARACHNEL_ENABLE_TRAILER_REMUX")
+    if ([string]::IsNullOrEmpty($value)) { $value = "OFF" }
+    $mode = $value.ToUpperInvariant()
+    if ($mode -notin @("ON", "OFF")) {
+        throw "ARACHNEL_ENABLE_TRAILER_REMUX must be ON or OFF."
+    }
+    $names = @("ARACHNEL_FFMPEG_INCLUDE_DIR", "ARACHNEL_FFMPEG_CONFIG_INCLUDE_DIR",
+               "ARACHNEL_AVFORMAT_LIBRARY", "ARACHNEL_AVCODEC_LIBRARY", "ARACHNEL_AVUTIL_LIBRARY")
+    $options = @("-DARACHNEL_ENABLE_TRAILER_REMUX:BOOL=$mode")
+    foreach ($name in $names) { $options += "-U$name" }
+    if ($mode -eq "ON") {
+        foreach ($name in $names) {
+            $path = [Environment]::GetEnvironmentVariable($name)
+            if ([string]::IsNullOrWhiteSpace($path)) { throw "$name is required when remux is ON." }
+            $kind = if ($name.EndsWith("_DIR")) { "Container" } else { "Leaf" }
+            if (-not (Test-Path -LiteralPath $path -PathType $kind)) { throw "$name does not exist: $path" }
+            $options += "-D${name}=$( (Resolve-Path -LiteralPath $path).Path -replace '\\', '/' )"
+        }
+        foreach ($header in @("libavformat/avformat.h", "libavcodec/avcodec.h", "libavutil/avutil.h")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $env:ARACHNEL_FFMPEG_INCLUDE_DIR $header) -PathType Leaf)) {
+                throw "FFmpeg public header is missing: $header"
+            }
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $env:ARACHNEL_FFMPEG_CONFIG_INCLUDE_DIR "libavutil/avconfig.h") -PathType Leaf)) {
+            throw "FFmpeg generated header is missing: libavutil/avconfig.h"
+        }
+    }
+    return @{ Mode = $mode; Arguments = $options }
+}
+
+function Assert-RemuxConfigured {
+    param([string]$Mode)
+    $cache = Join-Path $BUILD_DIR "CMakeCache.txt"
+    if (-not (Test-Path -LiteralPath $cache -PathType Leaf) -or
+        -not (Select-String -LiteralPath $cache -Pattern "^ARACHNEL_ENABLE_TRAILER_REMUX:BOOL=$Mode$" -Quiet)) {
+        throw "CMake did not configure ARACHNEL_ENABLE_TRAILER_REMUX=$Mode."
+    }
+}
+
 function Initialize-DevPath {
     $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -249,6 +289,7 @@ function Find-QtKit {
 }
 
 function Get-BuildArgs {
+    $remux = Get-RemuxOptions
     $qt = Find-QtKit
     if (-not $qt) {
         throw @"
@@ -268,6 +309,7 @@ or QT_INSTALL_DIR to your Qt root (the folder that contains version dirs / Tools
         "-DARACHNEL_LIBTORRENT_SHARED=$(if ($env:ARACHNEL_LIBTORRENT_SHARED -eq '0') { 'OFF' } else { 'ON' })",
         "-DARACHNEL_VERSION=$(if ($env:ARACHNEL_VERSION -and $env:ARACHNEL_VERSION -ne 'dev') { $env:ARACHNEL_VERSION } else { 'dev' })"
     )
+    $configureArgs += $remux.Arguments
 
     if ($env:CMAKE_C_COMPILER_LAUNCHER) {
         $configureArgs += "-DCMAKE_C_COMPILER_LAUNCHER=$($env:CMAKE_C_COMPILER_LAUNCHER)"
@@ -295,6 +337,7 @@ or QT_INSTALL_DIR to your Qt root (the folder that contains version dirs / Tools
         return @{
             Qt = $qt
             Cmake = $cmake
+            RemuxMode = $remux.Mode
             Configure = $configureArgs + @("-G", "Ninja", "-DCMAKE_C_COMPILER=$gcc", "-DCMAKE_CXX_COMPILER=$gxx")
         }
     }
@@ -341,6 +384,7 @@ or QT_INSTALL_DIR to your Qt root (the folder that contains version dirs / Tools
             return @{
                 Qt = $qt
                 Cmake = $cmake
+                RemuxMode = $remux.Mode
                 Configure = $configureArgs + $configureExtras
             }
         }
@@ -351,6 +395,7 @@ or QT_INSTALL_DIR to your Qt root (the folder that contains version dirs / Tools
             return @{
                 Qt = $qt
                 Cmake = $cmake
+                RemuxMode = $remux.Mode
                 Configure = $configureArgs + @("-G", "Visual Studio 17 2022", "-A", "x64")
             }
         }
@@ -370,10 +415,8 @@ Refusing to ship a 'dev' installer.
     $env:ARACHNEL_VERSION = $version
     Write-Host "Installer version: $version" -ForegroundColor Cyan
 
-    if (-not (Test-Path -LiteralPath (Join-Path $DIST_DIR "arachnel_app.exe"))) {
-        Write-Host "dist-win missing — building release package first ..."
-        New-ReleasePackage
-    }
+    # Rebuild the staging directory for the requested configuration.
+    New-ReleasePackage
 
     $packScript = Join-Path $ROOT "setup\inno\pack-inno.ps1"
     & $packScript -Version $version -DistDir $DIST_DIR -OutputPath (Join-Path $ROOT "Arachnel-Setup.exe")
@@ -567,7 +610,7 @@ function New-ReleasePackage {
     Ensure-BuildDir $plan.Qt
     Initialize-QtRuntime $plan.Qt
 
-    $needsConfigure = Test-NeedsCmakeConfigure
+    $needsConfigure = Test-NeedsCmakeConfigure -RemuxMode $plan.RemuxMode
     if ($resolved) {
         # Stamp real version into the binary (avoid shipping leftover "dev" from day-to-day builds)
         $needsConfigure = $true
@@ -586,6 +629,8 @@ function New-ReleasePackage {
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
     }
+
+    Assert-RemuxConfigured -Mode $plan.RemuxMode
 
     Write-Host "Build ..."
     & $plan.Cmake --build $BUILD_DIR --target arachnel_app -j $env:NUMBER_OF_PROCESSORS
@@ -788,6 +833,7 @@ function Test-CmakeBuildFilesPresent {
 }
 
 function Test-NeedsCmakeConfigure {
+    param([string]$RemuxMode)
     $cache = Join-Path $BUILD_DIR "CMakeCache.txt"
     if (-not (Test-Path -LiteralPath $cache)) { return $true }
     if (-not (Test-CmakeBuildFilesPresent)) {
@@ -796,6 +842,10 @@ function Test-NeedsCmakeConfigure {
     }
 
     $cacheText = Get-Content -LiteralPath $cache -Raw
+    if ($RemuxMode -eq "ON" -or $cacheText -notmatch "(?m)^ARACHNEL_ENABLE_TRAILER_REMUX:BOOL=$RemuxMode\r?$") {
+        Write-Host "Reconfigure: trailer remux configuration requested or changed" -ForegroundColor Yellow
+        return $true
+    }
     $wantShared = if ($env:ARACHNEL_LIBTORRENT_SHARED -eq '0') { 'OFF' } else { 'ON' }
     if ($cacheText -notmatch "ARACHNEL_LIBTORRENT_SHARED:BOOL=$wantShared") {
         Write-Host "Reconfigure: libtorrent shared/static setting changed" -ForegroundColor Yellow
@@ -852,7 +902,7 @@ function Ensure-DevBuild {
         Deploy-QtRuntime $plan.Qt $appPath
     }
 
-    if (Test-NeedsCmakeConfigure) {
+    if (Test-NeedsCmakeConfigure -RemuxMode $plan.RemuxMode) {
         Write-Host "CMake configure ..."
         $configureArgs = $plan.Configure
         & $plan.Cmake @configureArgs
@@ -866,6 +916,8 @@ function Ensure-DevBuild {
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
     }
+
+    Assert-RemuxConfigured -Mode $plan.RemuxMode
 
     Write-Host "Build ..."
     & $plan.Cmake --build $BUILD_DIR --target arachnel_app -j $env:NUMBER_OF_PROCESSORS
@@ -1019,6 +1071,7 @@ Env:
   QT_INSTALL_DIR                Qt root (contains version dirs + Tools)
   ARACHNEL_QT_KIT               prefer kit name, e.g. mingw_64 or msvc2022_64
   ARACHNEL_FAST_BUILD=0, ARACHNEL_LIBTORRENT_SHARED=0
+  ARACHNEL_ENABLE_TRAILER_REMUX=ON|OFF (default OFF; ON requires public FFmpeg SDK paths)
 
 Shared libtorrent migration (static -> DLL) is automatic once; use --rebuild for a full clean.
 "@
