@@ -85,6 +85,7 @@ class CoreController : public QObject
     Q_PROPERTY(bool pluginAutoUpdating READ pluginAutoUpdating NOTIFY pluginAutoUpdatingChanged)
     Q_PROPERTY(bool gameRunning READ gameRunning NOTIFY runningGameChanged)
     Q_PROPERTY(bool gameUntracked READ gameUntracked NOTIFY runningGameChanged)
+    Q_PROPERTY(bool canRetryGameTracking READ canRetryGameTracking NOTIFY runningGameChanged)
     Q_PROPERTY(QString untrackedGameToken READ untrackedGameToken NOTIFY runningGameChanged)
     Q_PROPERTY(QString runningGameId READ runningGameId NOTIFY runningGameChanged)
     Q_PROPERTY(QString runningGameTitle READ runningGameTitle NOTIFY runningGameChanged)
@@ -155,6 +156,7 @@ public:
     bool pluginAutoUpdating() const { return m_autoUpdatingOfficialPlugins; }
     bool gameRunning() const;
     bool gameUntracked() const;
+    bool canRetryGameTracking() const;
     QString untrackedGameToken() const;
     QString runningGameId() const;
     QString runningGameTitle() const;

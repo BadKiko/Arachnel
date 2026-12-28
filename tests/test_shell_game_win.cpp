@@ -30,6 +30,7 @@ void WindowsRealLaunch::normalExitAndRepeat()
         QSharedPointer<ShellGameLaunch> shell;
         QVERIFY2(ProcessLauncher::launch(launch, &error, &initial, {}, true, &shell), qPrintable(error));
         QVERIFY(shell);
+        QVERIFY(shell->canProbeAgain());
         QCOMPARE(initial, 0);
         qint64 adopted = 0;
         QElapsedTimer clock; clock.start();
@@ -69,6 +70,7 @@ void WindowsRealLaunch::missingShellIdentity()
 {
     const QString privatePath = QStringLiteral("C:/private/fixture.exe");
     ShellGameLaunch launch(0, 0, 0, privatePath);
+    QVERIFY(!launch.canProbeAgain());
     QCOMPARE(launch.tryAdoptGame(), qint64(-1));
     QCOMPARE(launch.shellStatusSummary(), QStringLiteral("shell_status=unavailable"));
     const QString diagnostics = launch.diagnosticSummary();

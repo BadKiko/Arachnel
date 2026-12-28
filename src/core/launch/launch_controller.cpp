@@ -623,6 +623,12 @@ void LaunchController::notifyUntracked(const QString& reason)
         m_hooks.notice(message);
 }
 
+bool LaunchController::canRetryGameTracking() const
+{
+    return gameRunning() && m_shellGame && m_shellGame->canProbeAgain()
+           && m_shellDiscovery.canRetry(true);
+}
+
 QString LaunchController::untrackedToken() const
 {
     return gameUntracked() ? QString::number(m_launchGeneration) + QLatin1Char(':')
@@ -633,7 +639,7 @@ void LaunchController::retryGameTracking()
 {
     if (!gameUntracked())
         return;
-    if (!m_shellGame || m_shellDiscovery.identityLost()) {
+    if (!canRetryGameTracking()) {
         if (m_hooks.notice)
             m_hooks.notice(QCoreApplication::translate("Core", "Could not track the game process. It may still be running."));
         return;
@@ -843,6 +849,8 @@ void LaunchController::setGameSelectedLaunchOption(const QString& gameId, const 
 
 void LaunchController::launchGame(const QString& gameId, const QString& optionId)
 {
+    if (gameUntracked())
+        return;
     const LibraryGame* game = m_library->gameById(gameId);
     if (!game || game->installPath.isEmpty()) {
         if (m_hooks.notice)
@@ -1249,7 +1257,7 @@ void LaunchController::stopRunningGame()
     if (!gameRunning())
         return;
     arachnel::logBreadcrumb(QStringLiteral("stop"), m_gameId);
-    if (gameUntracked() && (!m_shellGame || m_shellDiscovery.identityLost())) {
+    if (gameUntracked() && !canRetryGameTracking()) {
         retryGameTracking();
         return;
     }

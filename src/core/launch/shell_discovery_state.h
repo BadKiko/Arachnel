@@ -98,6 +98,9 @@ public:
     quint64 generation() const { return m_generation; }
     qint64 pid() const { return m_pid; }
     bool identityLost() const { return m_identityLost; }
+    bool canRetry(bool shellAvailable) const {
+        return m_phase == Phase::Untracked && shellAvailable && !m_identityLost;
+    }
 private:
     Phase m_phase = Phase::Idle;
     quint64 m_generation = 0;

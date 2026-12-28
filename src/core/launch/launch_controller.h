@@ -39,6 +39,7 @@ public:
     bool gameRunning() const { return !m_gameId.isEmpty(); }
     bool gameUntracked() const { return gameRunning()
         && m_shellDiscovery.phase() == ShellDiscoveryState::Phase::Untracked; }
+    bool canRetryGameTracking() const;
     QString untrackedToken() const;
     QString runningGameId() const { return m_gameId; }
     QString runningGameTitle() const { return m_gameTitle; }

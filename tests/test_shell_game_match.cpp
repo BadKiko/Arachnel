@@ -52,6 +52,8 @@ void ShellGameTest::noGameAndRetry()
     QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs - 1), Action::Probe);
     QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs), Action::Untracked);
     QCOMPARE(state.phase(), Phase::Untracked);
+    QVERIFY(state.canRetry(true));
+    QVERIFY(!state.canRetry(false));
     QCOMPARE(state.tick(token, 9000), Action::None);
     QCOMPARE(state.requestStop(10000), Action::Probe);
     const auto retry = state.generation();
@@ -132,6 +134,8 @@ void ShellGameTest::lostIdentityAndNoPid()
     QCOMPARE(state.phase(), Phase::Untracked);
     QCOMPARE(state.pid(), 0);
     QVERIFY(state.identityLost());
+    QVERIFY(!state.canRetry(true));
+    QVERIFY(!state.canRetry(false));
     QCOMPARE(state.retry(1), Action::None);
     QCOMPARE(state.requestStop(1), Action::None);
     QVERIFY(!state.dismiss(first));
@@ -141,6 +145,7 @@ void ShellGameTest::lostIdentityAndNoPid()
     const auto next = state.begin(10);
     QCOMPARE(state.noIdentity(first), Action::None);
     QCOMPARE(state.noIdentity(next), Action::Untracked);
+    QVERIFY(!state.canRetry(false));
     QVERIFY(!state.dismiss(lost));
     QVERIFY(state.dismiss(next));
     const auto newest = state.begin(20);

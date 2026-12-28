@@ -30,6 +30,9 @@ public:
     qint64 tryAdoptGame();
     QString diagnosticSummary() const;
     QString shellStatusSummary() const;
+    bool canProbeAgain() const {
+        return !m_ambiguous && m_shellHandle && m_shellPid > 0 && m_shellCreated;
+    }
 
 private:
     quintptr m_shellHandle;
