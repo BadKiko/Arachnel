@@ -86,10 +86,6 @@ Item {
     }
 
     function openStudio() {
-        if (page.needsProtonCheck()) {
-            page.protonRequired()
-            return
-        }
         offers = Core.installOffersForEntry(page.gameId) || []
         offerIndex = 0
         libraryId = Core.settings.storageLibraries.defaultLibraryId

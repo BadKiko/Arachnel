@@ -167,10 +167,6 @@ MD.ApplicationWindow {
     }
 
     function beginCatalogInstall(entryId, libraryId, addonIds, sourceId) {
-        if (Core.needsProtonOnPlatform() && !Core.protonReady) {
-            protonRequiredDialog.open()
-            return
-        }
         const sid = sourceId || ""
         if (sid.length)
             Core.installCatalogEntryFromSource(entryId, sid, libraryId || "",

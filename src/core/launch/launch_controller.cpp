@@ -876,22 +876,6 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
                         "Repaired mixed Unity files. Turn Online Fix back on in game settings."));
             }
         }
-        if (m_protons) {
-            const int repairedPrefixes = m_protons->repairCorruptPrefixForGame(gameCopy.id);
-            if (repairedPrefixes > 0)
-                logLine(QCoreApplication::translate(
-                            "Core",
-                            "Repaired %1 corrupted Proton prefix director%2 before launch")
-                            .arg(repairedPrefixes)
-                            .arg(repairedPrefixes == 1 ? QStringLiteral("y") : QStringLiteral("ies")));
-
-            const QString protonId = m_settings->resolvedProtonId(gameCopy.protonId, *m_protons);
-            const QString protonName = m_protons->activeVersionName(protonId);
-            const QString versionRepair =
-                m_protons->repairLegacyPrefixVersionForGame(gameCopy.id, protonName);
-            if (!versionRepair.isEmpty())
-                logLine(versionRepair);
-        }
         if (gameCopy.executableOverride.contains(QLatin1Char('\\'))) {
             QString override = gameCopy.executableOverride;
             override.replace(QLatin1Char('\\'), QLatin1Char('/'));
@@ -900,10 +884,36 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
         if (!gameCopy.executableOverride.isEmpty())
             logLine(QCoreApplication::translate("Core", "Executable override: %1")
                         .arg(gameCopy.executableOverride));
-        if (m_hooks.ensureRuntime && !m_hooks.ensureRuntime(gameCopy)) {
-            logLine(QCoreApplication::translate("Core", "Failed to prepare runtime (Proton/Wine)"));
+        bool protonRuntimePrepared = false;
+        const auto prepareProtonRuntime = [&]() {
+            if (protonRuntimePrepared)
+                return true;
+            if (m_protons) {
+                const int repairedPrefixes = m_protons->repairCorruptPrefixForGame(gameCopy.id);
+                if (repairedPrefixes > 0)
+                    logLine(QCoreApplication::translate(
+                                "Core",
+                                "Repaired %1 corrupted Proton prefix director%2 before launch")
+                                .arg(repairedPrefixes)
+                                .arg(repairedPrefixes == 1 ? QStringLiteral("y") : QStringLiteral("ies")));
+
+                const QString protonId = m_settings->resolvedProtonId(gameCopy.protonId, *m_protons);
+                const QString protonName = m_protons->activeVersionName(protonId);
+                const QString versionRepair =
+                    m_protons->repairLegacyPrefixVersionForGame(gameCopy.id, protonName);
+                if (!versionRepair.isEmpty())
+                    logLine(versionRepair);
+            }
+            if (m_hooks.ensureRuntime && !m_hooks.ensureRuntime(gameCopy)) {
+                logLine(QCoreApplication::translate("Core", "Failed to prepare runtime (Proton/Wine)"));
+                return false;
+            }
+            protonRuntimePrepared = true;
+            return true;
+        };
+        if (launchRequiresProton(effectiveLaunchExecutable(LaunchInfo{}, gameCopy))
+            && !prepareProtonRuntime())
             return;
-        }
 
         // Default Play pipeline: Steamless (SteamStub) then Online Fix env.
         if (m_steamless) {
@@ -960,6 +970,11 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
         if (info.executable.isEmpty() && gameCopy.executableOverride.isEmpty())
             info.executable = findGameExecutableInTree(gameCopy.installPath);
 
+        const QString launchExecutable = effectiveLaunchExecutable(info, gameCopy);
+        const bool usesProton = launchRequiresProton(launchExecutable);
+        if (usesProton && !prepareProtonRuntime())
+            return;
+
         // Refuse steam://rungameid - that needs a Store license. Depot installs
         // must run the local exe (Proton / Windows), never Steam as the game host.
         const bool steamUriLaunch = std::any_of(
@@ -978,7 +993,11 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
         }
 
         // Apply installscript.vdf registry entries for Ubisoft, EA, and Steam titles before launch.
+#if defined(Q_OS_LINUX)
+        if (usesProton && !gameCopy.installPath.isEmpty()) {
+#else
         if (!gameCopy.installPath.isEmpty()) {
+#endif
             QString protonPrefix;
 #if defined(Q_OS_LINUX)
             if (m_protons)
@@ -1129,7 +1148,7 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
         logLine(QStringLiteral("Arachnel %1 · %2 (%3)")
                     .arg(QCoreApplication::applicationVersion(), QSysInfo::prettyProductName(),
                          QSysInfo::currentCpuArchitecture()));
-        if (m_protons) {
+        if (usesProton && m_protons) {
             const QString protonId = m_settings->resolvedProtonId(gameCopy.protonId, *m_protons);
             const QString protonName = m_protons->activeVersionName(protonId);
             if (!protonName.isEmpty())

@@ -637,6 +637,10 @@
         <translation>Game</translation>
     </message>
     <message>
+        <source>Automatic install unavailable. Extract the archive or run the installer, then select the game folder.</source>
+        <translation>Automatic install unavailable. Extract the archive or run the installer, then select the game folder.</translation>
+    </message>
+    <message>
         <location line="+4"/>
         <source>Add-on</source>
         <translation>Add-on</translation>
@@ -3033,6 +3037,10 @@
         <location filename="../qml/app/GameDetailsContent.qml" line="+152"/>
         <source>Game not found</source>
         <translation>Game not found</translation>
+    </message>
+    <message>
+        <source>Extract the archive or run the installer, then select the game folder.</source>
+        <translation>Extract the archive or run the installer, then select the game folder.</translation>
     </message>
     <message>
         <location line="+15"/>

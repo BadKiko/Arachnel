@@ -19,6 +19,8 @@ struct ResolvedLaunch {
 };
 
 QStringList splitLaunchArguments(const QString& text);
+QString effectiveLaunchExecutable(const LaunchInfo& pluginInfo, const LibraryGame& game);
+bool launchRequiresProton(const QString& executable);
 
 ResolvedLaunch resolveLaunch(const LaunchInfo& pluginInfo, const LibraryGame& game,
                              const SettingsStore& settings, ProtonManager* protonManager = nullptr);

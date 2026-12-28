@@ -10,6 +10,13 @@ bool CoreController::ensureRuntimeDependenciesForGame(const LibraryGame& game)
     Q_UNUSED(game);
     return true;
 #else
+    const QString protonId = m_protonManager
+        ? m_settings.resolvedProtonId(game.protonId, *m_protonManager) : QString();
+    if (!m_protonManager || m_protonManager->executableForId(protonId).isEmpty()) {
+        showNotice(QCoreApplication::translate(
+            "Core", "Proton not found. Install Proton-GE in Settings → Launch."));
+        return false;
+    }
     if (!m_runtimeDependencyService)
         return true;
 
@@ -232,17 +239,8 @@ bool CoreController::ensureProtonReady()
     if (protonReady())
         return true;
 
-    refreshProtonLatestRelease();
-
-    const QString latest = protonLatestRelease();
-    if (latest.isEmpty()) {
-        showNotice(QCoreApplication::translate(
-            "Core", "Install Proton-GE in Settings → Launch before downloading games"));
-    } else {
-        showNotice(QCoreApplication::translate(
-            "Core", "Install %1 (Proton-GE) in Settings → Launch before downloading games")
-                       .arg(latest));
-    }
+    showNotice(QCoreApplication::translate(
+        "Core", "Proton not found. Install Proton-GE in Settings → Launch."));
     return false;
 }
 

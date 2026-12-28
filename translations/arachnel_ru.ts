@@ -640,6 +640,10 @@
         <translation type="unfinished">Игра</translation>
     </message>
     <message>
+        <source>Automatic install unavailable. Extract the archive or run the installer, then select the game folder.</source>
+        <translation>Автоустановка недоступна. Распакуйте архив или запустите установщик, затем выберите папку игры.</translation>
+    </message>
+    <message>
         <location line="+4"/>
         <source>Add-on</source>
         <translation type="unfinished">Дополнение</translation>
@@ -3036,6 +3040,10 @@
         <location filename="../qml/app/GameDetailsContent.qml" line="+152"/>
         <source>Game not found</source>
         <translation type="unfinished">Игра не найдена</translation>
+    </message>
+    <message>
+        <source>Extract the archive or run the installer, then select the game folder.</source>
+        <translation>Распакуйте архив или запустите установщик, затем выберите папку игры.</translation>
     </message>
     <message>
         <location line="+15"/>

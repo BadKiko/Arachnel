@@ -232,7 +232,7 @@ void CoreController::offerManualInstallForJob(const JobEntry& job)
     openJobDownloadFolder(job.id);
     showNotice(QCoreApplication::translate(
         "Core",
-        "Automatic install unavailable. Run the installer, then use the folder button to pick the game folder."));
+        "Automatic install unavailable. Extract the archive or run the installer, then select the game folder."));
 }
 
 void CoreController::confirmManualInstall(const QString& jobId)
