@@ -3348,6 +3348,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Use WineD3D with Proton</source>
+        <translation>Utiliser WineD3D avec Proton</translation>
+    </message>
+    <message>
+        <source>Use OpenGL instead of Vulkan for this game's Proton launch.</source>
+        <translation>Utiliser OpenGL au lieu de Vulkan pour lancer ce jeu avec Proton.</translation>
+    </message>
+    <message>
         <location line="+24"/>
         <source>Desktop shortcut</source>
         <translation type="unfinished"></translation>

@@ -2192,6 +2192,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Use WineD3D with Proton</source>
+        <translation>??????????????? WineD3D ? Proton</translation>
+    </message>
+    <message>
+        <source>Use OpenGL instead of Vulkan for this game's Proton launch.</source>
+        <translation>??????????????? OpenGL ??????? Vulkan ??? ??? ??????? ???? ??? ????? Proton.</translation>
+    </message>
+    <message>
         <location filename="../qml/app/GameSettingsSheet.qml" line="111"/>
         <source>Desktop shortcut</source>
         <translation type="unfinished"></translation>

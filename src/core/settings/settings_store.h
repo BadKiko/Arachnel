@@ -6,6 +6,7 @@
 #include "bookmark_entry.h"
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QVariantList>
 #include <QVector>
@@ -62,6 +63,8 @@ public:
     QString globalLaunchArgs() const { return m_globalLaunchArgs; }
     QString defaultProtonId() const { return m_defaultProtonId; }
     QStringList protonPriority() const { return m_protonPriority; }
+    Q_INVOKABLE bool gameProtonWineD3D(const QString& gameId) const;
+    Q_INVOKABLE void setGameProtonWineD3D(const QString& gameId, bool enabled);
     QStringList bookmarkedEntryIds() const;
     QVariantList bookmarks() const;
     QString legacyProtonPath() const { return m_legacyProtonPath; }
@@ -132,6 +135,7 @@ signals:
     void globalLaunchArgsChanged();
     void defaultProtonIdChanged();
     void protonPriorityChanged();
+    void gameProtonWineD3DChanged();
     void bookmarkedEntryIdsChanged();
     void pluginStatesChanged();
 
@@ -151,6 +155,7 @@ private:
     QString m_globalLaunchArgs;
     QString m_defaultProtonId;
     QStringList m_protonPriority;
+    QSet<QString> m_protonWineD3DGames;
     QVector<BookmarkEntry> m_bookmarks;
     QString m_legacyProtonPath;
     QString m_lastLaunchedAppVersion;

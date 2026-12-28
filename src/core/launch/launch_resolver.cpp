@@ -1,4 +1,5 @@
 #include "launch_resolver.h"
+#include "proton_wined3d.h"
 
 #include "file_utils.h"
 #include "install_heuristics.h"
@@ -231,6 +232,7 @@ ResolvedLaunch resolveLaunch(const LaunchInfo& pluginInfo, const LibraryGame& ga
                 resolved.environment.insert(it.key(), it.value());
             }
         }
+        applyProtonWineD3D(resolved.environment, settings.gameProtonWineD3D(game.id));
         return resolved;
     }
 

@@ -18,6 +18,7 @@ namespace arachnel::core {
 
 void SettingsStore::load()
 {
+    m_protonWineD3DGames.clear();
     QFile file(settingsFilePath());
     if (!file.open(QIODevice::ReadOnly)) {
         m_sources.clear();
@@ -36,6 +37,7 @@ void SettingsStore::load()
         emit globalLaunchArgsChanged();
         emit defaultProtonIdChanged();
         emit protonPriorityChanged();
+        emit gameProtonWineD3DChanged();
         emit sourcesChanged();
         return;
     }
@@ -61,6 +63,10 @@ void SettingsStore::load()
     m_defaultProtonId = obj.value(QStringLiteral("defaultProtonId")).toString();
     m_legacyProtonPath = obj.value(QStringLiteral("protonPath")).toString();
     m_lastLaunchedAppVersion = obj.value(QStringLiteral("lastLaunchedAppVersion")).toString();
+    for (const QJsonValue& value : obj.value(QStringLiteral("protonWineD3DGames")).toArray()) {
+        if (value.isString() && !value.toString().isEmpty())
+            m_protonWineD3DGames.insert(value.toString());
+    }
     m_protonPriority.clear();
     const QJsonArray priority = obj.value(QStringLiteral("protonPriority")).toArray();
     for (const QJsonValue& value : priority) {
@@ -179,6 +185,7 @@ void SettingsStore::load()
     emit globalLaunchArgsChanged();
     emit defaultProtonIdChanged();
     emit protonPriorityChanged();
+    emit gameProtonWineD3DChanged();
     emit bookmarkedEntryIdsChanged();
     emit sourcesChanged();
 }
@@ -198,6 +205,12 @@ void SettingsStore::save()
     obj.insert(QStringLiteral("showAdultContent"), m_showAdultContent);
     obj.insert(QStringLiteral("globalLaunchArgs"), m_globalLaunchArgs);
     obj.insert(QStringLiteral("defaultProtonId"), m_defaultProtonId);
+    QJsonArray wineD3DGames;
+    QStringList wineD3DIds(m_protonWineD3DGames.cbegin(), m_protonWineD3DGames.cend());
+    wineD3DIds.sort();
+    for (const QString& id : wineD3DIds)
+        wineD3DGames.append(id);
+    obj.insert(QStringLiteral("protonWineD3DGames"), wineD3DGames);
     obj.insert(QStringLiteral("lastLaunchedAppVersion"), m_lastLaunchedAppVersion);
     QJsonArray priority;
     for (const QString& id : m_protonPriority)

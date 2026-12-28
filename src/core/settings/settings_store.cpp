@@ -265,6 +265,23 @@ void SettingsStore::setGlobalLaunchArgs(const QString& args)
     save();
 }
 
+bool SettingsStore::gameProtonWineD3D(const QString& gameId) const
+{
+    return m_protonWineD3DGames.contains(gameId);
+}
+
+void SettingsStore::setGameProtonWineD3D(const QString& gameId, bool enabled)
+{
+    if (gameId.isEmpty() || gameProtonWineD3D(gameId) == enabled)
+        return;
+    if (enabled)
+        m_protonWineD3DGames.insert(gameId);
+    else
+        m_protonWineD3DGames.remove(gameId);
+    emit gameProtonWineD3DChanged();
+    save();
+}
+
 void SettingsStore::setDefaultProtonId(const QString& id)
 {
     const QString normalized = id.trimmed();
