@@ -92,10 +92,10 @@ QVector<RuntimeDepotRef> depotsFromManifestNeeds(const ManifestRuntimeNeeds& nee
         depots.append(ref);
     };
 
-    if (needs.needsVc2015x64)
+    // 228985 is the VC 2013 depot, not the x86 half of VC 2015.
+    // The unified VC 2015 depot installs and verifies both architectures.
+    if (needs.needsVc2015x64 || needs.needsVc2015x86)
         append("228986");
-    if (needs.needsVc2015x86)
-        append("228985");
     return depots;
 }
 

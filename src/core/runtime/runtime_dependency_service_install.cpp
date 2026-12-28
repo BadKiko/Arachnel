@@ -5,6 +5,7 @@
 #include "runtime_container_manager.h"
 #include "install_heuristics.h"
 #include "runtime_depot_catalog.h"
+#include "runtime_vc_prefix_probe.h"
 #include "runtime_manifest_probe.h"
 #include "settings_store.h"
 #include "steamworks_install_scripts.h"
@@ -274,6 +275,12 @@ bool RuntimeDependencyService::installDepotIntoContainer(
     auto probeOk = [&]() {
         if (isDepotInstalledInPrefix(depot, prefixDir))
             return true;
+        // A Steam HasRunKey may predate this prefix state or cover just one
+        // architecture. Modern unified VC must satisfy the same CRT probe used
+        // by preflight, even after an installer reports success.
+        if (!vc_prefix_probe::allowsHasRunKey(
+                RuntimeDepotCatalog::isModernVcDepotId(depot.depotId)))
+            return false;
         for (const RedistInstallStep& step : steps) {
             if (!step.hasRunKey.isEmpty() && prefixHasRunKey(prefixDir, step.hasRunKey))
                 return true;
