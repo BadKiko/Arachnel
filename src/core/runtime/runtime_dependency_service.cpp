@@ -5,6 +5,7 @@
 #include "runtime_container_manager.h"
 #include "install_heuristics.h"
 #include "runtime_depot_catalog.h"
+#include "runtime_vc_prefix_probe.h"
 #include "runtime_manifest_probe.h"
 #include "settings_store.h"
 #include "steamworks_install_scripts.h"

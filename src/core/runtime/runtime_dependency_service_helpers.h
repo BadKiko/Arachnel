@@ -489,6 +489,8 @@ bool isDepotSatisfiedByHasRunKey(const QString& depotId, const QString& prefixDi
 
 bool isDepotInstalledInPrefix(const RuntimeDepotRef& depot, const QString& prefixDir)
 {
+    if (RuntimeDepotCatalog::isModernVcDepotId(depot.depotId))
+        return vc_prefix_probe::modernVcSatisfied(prefixDir);
     if (RuntimeDepotCatalog::isVcDepotId(depot.depotId))
         return isVcRedist2015InstalledInPrefix(prefixDir,
                                                RuntimeDepotCatalog::isX64VcDepotId(depot.depotId));
