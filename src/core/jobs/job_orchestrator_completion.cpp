@@ -5,6 +5,7 @@
 #include "torrent_session.h"
 
 #include <QDateTime>
+#include <QFileInfo>
 
 namespace arachnel::core {
 namespace {
@@ -212,6 +213,14 @@ void JobOrchestrator::retryJob(const QString& jobId)
     if (job.pluginDownload) {
         preparePluginJobResume(jobId);
         emit pluginDownloadResumeRequested(jobId);
+        return;
+    }
+    // A completed HTTP payload can be installed again after Proton is configured.
+    if (job.httpDownload && job.status == QStringLiteral("failed")
+        && job.detail == QStringLiteral("Install failed: Proton required")
+        && QFileInfo(job.artifactPath).isFile()) {
+        emit downloadCompleted(job.id, job.entryId, job.sourceId, job.artifactPath,
+                               job.kind, job.libraryId);
         return;
     }
     if (job.magnetUri.isEmpty())

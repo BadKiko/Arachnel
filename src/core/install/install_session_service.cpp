@@ -80,10 +80,21 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
 
     if (installRequiresProton(false, true, plan.analysis.kind) && m_hooks.ensureProtonReady
         && !m_hooks.ensureProtonReady()) {
+        const auto session = m_installSessions.constFind(entry.id);
+        if (session != m_installSessions.cend() && session->gameJobId == jobId)
+            m_protonRetrySelections.insert(entry.id, {jobId, session->selectedAddonIds});
+        clearSession(entry.id);
         if (!jobId.isEmpty())
             m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("failed"),
                                            QStringLiteral("Install failed: Proton required"));
         return;
+    }
+
+    const auto retry = m_protonRetrySelections.find(entry.id);
+    if (retry != m_protonRetrySelections.end() && retry->jobId == jobId) {
+        const auto selection = *retry;
+        m_protonRetrySelections.erase(retry);
+        beginInstallSession(entry.id, jobId, sourceId, selection.addonIds);
     }
 
     m_installingEntries.insert(entry.id);
@@ -150,6 +161,7 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
 void InstallSessionService::beginInstallSession(const QString& entryId, const QString& gameJobId,
                                                 const QString& sourceId, const QStringList& addonIds)
 {
+    m_protonRetrySelections.remove(entryId);
     m_installSessions.insert(
         entryId, {gameJobId, sourceId, addonIds, 1, 1 + static_cast<int>(addonIds.size()), false});
     m_installSelectedAddons.insert(entryId, addonIds);
@@ -263,6 +275,7 @@ void InstallSessionService::completePluginDownload(const CatalogEntry& entry, co
 
 void InstallSessionService::cancelEntry(const QString& entryId)
 {
+    m_protonRetrySelections.remove(entryId);
     m_installingEntries.remove(entryId);
     clearSession(entryId);
 }

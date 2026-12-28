@@ -84,6 +84,11 @@ private:
         bool gameInstallDone = false;
     };
 
+    struct ProtonRetrySelection {
+        QString jobId;
+        QStringList addonIds;
+    };
+
     void syncInstallSessionPhase(const QString& entryId, const QString& stepTitle = {});
     void clearSession(const QString& entryId);
     /** Delete torrent/installer payload under downloads after a successful install. */
@@ -104,6 +109,8 @@ private:
     QSet<QString> m_installingAddons;
     QHash<QString, QStringList> m_installSelectedAddons;
     QHash<QString, GameInstallSession> m_installSessions;
+    // Inactive retry metadata, keyed by entry. Never represents a running install.
+    QHash<QString, ProtonRetrySelection> m_protonRetrySelections;
 };
 
 } // namespace arachnel::core
