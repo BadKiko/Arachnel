@@ -152,12 +152,9 @@ private slots:
         HttpDownloadSession session;
         QSignalSpy done(&session, &HttpDownloadSession::httpFinished);
         QSignalSpy failed(&session, &HttpDownloadSession::httpFailed);
-        bool received = false;
-        connect(&session, &HttpDownloadSession::httpProgress, this,
-                [&received](const QString&, qint64 bytes, qint64) { received |= bytes > 0; });
         QVERIFY(session.addJob("job", server.url("/redirect"), {}, dir.path()));
         QTRY_VERIFY_WITH_TIMEOUT(server.held, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(received, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(session.testStagedBytes("job"), qint64(6), 5000);
         QCOMPARE(readFile(path), QByteArray("original"));
         QCOMPARE(done.size(), 0);
         server.release();
@@ -243,13 +240,11 @@ private slots:
         HttpDownloadSession session;
         QSignalSpy done(&session, &HttpDownloadSession::httpFinished);
         QSignalSpy failed(&session, &HttpDownloadSession::httpFailed);
-        bool received = false;
-        connect(&session, &HttpDownloadSession::httpProgress, this,
-                [&received](const QString&, qint64 bytes, qint64) { received |= bytes > 0; });
         QVERIFY(session.addJob("same", server.url("/hold"), {}, dir.path()));
         QTRY_VERIFY_WITH_TIMEOUT(server.held, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(received, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(session.testStagedBytes("same"), qint64(6), 5000);
         session.cancel("same");
+        QCOMPARE(session.testStagedBytes("same"), qint64(-1));
         server.held.clear();
         QVERIFY(session.addJob("same", server.url("/empty.bin"), {}, dir.path()));
         QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 5000);
@@ -258,7 +253,9 @@ private slots:
         QCOMPARE(failed.size(), 0);
         QVERIFY(session.addJob("shutdown", server.url("/hold"), {}, dir.path()));
         QTRY_VERIFY_WITH_TIMEOUT(server.held, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(session.testStagedBytes("shutdown"), qint64(6), 5000);
         session.shutdown();
+        QCOMPARE(session.testStagedBytes("shutdown"), qint64(-1));
         QCOMPARE(readFile(path), QByteArray("original"));
         QCOMPARE(done.size(), 1);
         QCOMPARE(failed.size(), 0);
