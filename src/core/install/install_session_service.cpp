@@ -7,6 +7,7 @@
 #include "job_store.h"
 #include "plugin_host.h"
 #include "proton_manager.h"
+#include "proton_requirement.h"
 #include "settings_store.h"
 
 #include <QCoreApplication>
@@ -74,6 +75,14 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
                     .arg(entry.title),
                 true);
         }
+        return;
+    }
+
+    if (installRequiresProton(false, true, plan.analysis.kind) && m_hooks.ensureProtonReady
+        && !m_hooks.ensureProtonReady()) {
+        if (!jobId.isEmpty())
+            m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("failed"),
+                                           QStringLiteral("Install failed: Proton required"));
         return;
     }
 

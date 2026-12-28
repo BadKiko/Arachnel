@@ -550,7 +550,7 @@ Item {
                         MD.Label {
                             Layout.fillWidth: true
                             visible: page.canManualInstall
-                            text: qsTr("Couldn't install automatically. Run the installer, then pick the folder with the folder button.")
+                            text: qsTr("Extract the archive or run the installer, then select the game folder.")
                             wrapMode: Text.WordWrap
                             color: MD.Token.color.on_surface_variant
                             typescale: MD.Token.typescale.body_medium

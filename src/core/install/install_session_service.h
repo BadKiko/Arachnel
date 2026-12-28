@@ -38,6 +38,7 @@ public:
         std::function<void(const QString&, const QString&, const QString&)> markAddonInstalled;
         std::function<void(const QString&, InstallKind)> syncCatalogInstallKind;
         std::function<void(const JobEntry&)> offerManualInstall;
+        std::function<bool()> ensureProtonReady;
         std::function<void()> reconcileJobInstallState;
         std::function<void()> syncLibrary;
         std::function<void()> recalculateLibraryUpdates;

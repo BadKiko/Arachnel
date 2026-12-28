@@ -329,15 +329,7 @@ Item {
         return root.pendingInstallEntryId.length ? root.pendingInstallEntryId : root.gameId
     }
 
-    function needsProtonCheck() {
-        return root.onLinux && Core.needsProtonOnPlatform() && !Core.protonReady
-    }
-
     function proceedToInstall(selectedAddonIds) {
-        if (root.needsProtonCheck()) {
-            root.protonRequired()
-            return
-        }
         const ids = selectedAddonIds || []
         const installId = root.resolveInstallEntryId()
         const details = Core.entryDetails(installId)
@@ -381,10 +373,6 @@ Item {
     }
 
     function beginInstall() {
-        if (root.needsProtonCheck()) {
-            root.protonRequired()
-            return
-        }
         root.pendingInstallEntryId = ""
         root.pendingInstallSourceId = ""
         const offers = Core.installOffersForEntry(root.gameId)

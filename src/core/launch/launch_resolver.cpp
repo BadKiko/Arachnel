@@ -4,6 +4,7 @@
 #include "file_utils.h"
 #include "install_heuristics.h"
 #include "proton_manager.h"
+#include "proton_requirement.h"
 
 #include <QDir>
 #include <QFile>
@@ -39,17 +40,16 @@ QStringList splitLaunchArguments(const QString& text)
     return result;
 }
 
-namespace {
-
-bool shouldUseProton(const QString& executable)
+bool launchRequiresProton(const QString& executable)
 {
-#if !defined(Q_OS_LINUX)
-    (void)executable;
-    return false;
+#if defined(Q_OS_LINUX)
+    return executableRequiresProton(true, executable);
 #else
-    return executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive);
+    return executableRequiresProton(false, executable);
 #endif
 }
+
+namespace {
 
 QProcessEnvironment buildProtonEnvironment(const QString& gameId, const QString& protonInstallDir,
                                            ProtonManager& manager)
@@ -113,29 +113,28 @@ QString filterOverlayPreloadForHost(const QString& preload, int gameBits)
 
 } // namespace
 
+QString effectiveLaunchExecutable(const LaunchInfo& pluginInfo, const LibraryGame& game)
+{
+    const QString overrideExe = game.executableOverride.trimmed();
+    if (!overrideExe.isEmpty() && !isExcludedGameExecutable(QFileInfo(overrideExe).fileName()))
+        return overrideExe;
+    if (!pluginInfo.executable.isEmpty()
+        && !isExcludedGameExecutable(QFileInfo(pluginInfo.executable).fileName()))
+        return pluginInfo.executable;
+    return {};
+}
+
 ResolvedLaunch resolveLaunch(const LaunchInfo& pluginInfo, const LibraryGame& game,
                              const SettingsStore& settings, ProtonManager* protonManager)
 {
     ResolvedLaunch resolved;
 
-    QString overrideExe = game.executableOverride.trimmed();
-    if (!overrideExe.isEmpty()
-        && isExcludedGameExecutable(QFileInfo(overrideExe).fileName())) {
-        overrideExe.clear();
-    }
-
-    QString pluginExe = pluginInfo.executable;
-    if (!pluginExe.isEmpty()
-        && isExcludedGameExecutable(QFileInfo(pluginExe).fileName())) {
-        pluginExe.clear();
-    }
-
-    if (pluginExe.isEmpty() && overrideExe.isEmpty())
-        return resolved;
-
-    QString executable = overrideExe;
+    const QString executable = effectiveLaunchExecutable(pluginInfo, game);
     if (executable.isEmpty())
-        executable = pluginExe;
+        return resolved;
+    QString overrideExe = game.executableOverride.trimmed();
+    if (!overrideExe.isEmpty() && isExcludedGameExecutable(QFileInfo(overrideExe).fileName()))
+        overrideExe.clear();
 
     const int gameBits = peImageBits(executable);
 
@@ -147,7 +146,7 @@ ResolvedLaunch resolveLaunch(const LaunchInfo& pluginInfo, const LibraryGame& ga
     arguments += splitLaunchArguments(settings.globalLaunchArgs());
     arguments += splitLaunchArguments(game.launchArgs);
 
-    const bool useProton = shouldUseProton(executable);
+    const bool useProton = launchRequiresProton(executable);
 
     if (useProton) {
         ProtonManager localManager;

@@ -1,5 +1,6 @@
 #include "core_controller_impl.h"
 #include "plugin_value_detach.h"
+#include "proton_requirement.h"
 
 #include <QDebug>
 #include <QElapsedTimer>
@@ -126,9 +127,6 @@ void CoreController::installCatalogEntry(const QString& entryId, const QString& 
                                          const QVariantList& addonIdsVariant,
                                          const QString& installMode)
 {
-    if (!ensureProtonReady())
-        return;
-
     const std::optional<CatalogEntry> entryOpt = resolveCatalogEntry(entryId);
     if (!entryOpt) {
         if (const LibraryGame* game = m_libraryStore.gameById(entryId)) {
@@ -148,14 +146,15 @@ void CoreController::installResolvedCatalogEntry(const CatalogEntry& entryIn,
                                                  const QVariantList& addonIdsVariant,
                                                  const QString& installMode)
 {
-    if (!ensureProtonReady())
-        return;
-
     const CatalogEntry& entry = entryIn;
     const QString entryId = entry.id;
 
     const bool ownsDownload =
         m_pluginHost && m_pluginHost->pluginOwnsDownload(entry.sourceId);
+    // Plugin-owned download can also install immediately. Its runtime requirements
+    // are not exposed by the plugin API, so retain the existing preflight there.
+    if (installRequiresProton(ownsDownload, false, entry.installKind) && !ensureProtonReady())
+        return;
 
     if (!ownsDownload && entry.magnetUris.isEmpty()) {
         showNotice(QCoreApplication::translate("Core", "No download link for %1").arg(entry.title));

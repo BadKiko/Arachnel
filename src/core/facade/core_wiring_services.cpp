@@ -202,6 +202,7 @@ void CoreController::initializeServices()
         syncCatalogInstallKind(entryId, kind);
     };
     installHooks.offerManualInstall = [this](const JobEntry& job) { offerManualInstallForJob(job); };
+    installHooks.ensureProtonReady = [this]() { return ensureProtonReady(); };
     installHooks.reconcileJobInstallState = [this]() { reconcileJobInstallState(); };
     installHooks.syncLibrary = [this]() { syncLibraryFromStore(); };
     installHooks.recalculateLibraryUpdates = [this]() {
