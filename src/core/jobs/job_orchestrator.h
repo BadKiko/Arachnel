@@ -11,6 +11,7 @@
 #include <QString>
 #include <QTimer>
 #include <QVector>
+#include <QSet>
 
 #include <functional>
 
@@ -51,6 +52,7 @@ public:
     // Keep terminal jobs that still offer an install action (folder/retry).
     void setFinishedJobKeepPredicate(std::function<bool(const JobEntry&)> keep);
     void setJobPhase(const QString& jobId, const QString& status, const QString& detail);
+    void setProtonRequired(const QString& jobId);
 
 signals:
     void downloadCompleted(const QString& jobId, const QString& entryId, const QString& sourceId,
@@ -87,8 +89,10 @@ private:
     void onTorrentFinished(const QString& jobId, const QString& savePath);
     void onTorrentFailed(const QString& jobId, const QString& error);
     void onHttpProgress(const QString& jobId, int progress, qint64 downloaded, qint64 total);
-    void onHttpFinished(const QString& jobId, const QString& filePath);
+    void onHttpFinished(const QString& jobId, const QString& filePath,
+                        const QByteArray& sha256, qint64 size);
     void onHttpFailed(const QString& jobId, const QString& error);
+    void verifyHttpInstallRetry(const JobEntry& job);
 
     struct SpeedSample {
         qint64 bytes = 0;
@@ -104,6 +108,7 @@ private:
     QHash<QString, JobKind> m_jobKinds;
     QHash<QString, SpeedSample> m_pluginSpeed;
     QHash<QString, qint64> m_pluginEstimatedTotal;
+    QSet<QString> m_httpRetryChecks;
     QTimer m_persistTimer;
     QTimer m_pruneTimer;
     std::function<bool(const JobEntry&)> m_keepFinishedJob;

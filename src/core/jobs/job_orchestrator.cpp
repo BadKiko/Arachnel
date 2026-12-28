@@ -278,6 +278,14 @@ JobEntry JobOrchestrator::jobFromModelRow(int row) const
             job.expectedVersion = stored->expectedVersion;
             job.expectedUploadDate = stored->expectedUploadDate;
             job.expectedSteamAppId = stored->expectedSteamAppId;
+            job.installRetryReason = stored->installRetryReason;
+            job.hasInstallSelection = stored->hasInstallSelection;
+            job.installSelection = stored->installSelection;
+            job.installSelectionJobId = stored->installSelectionJobId;
+            job.installSelectionEntryId = stored->installSelectionEntryId;
+            job.installSelectionSourceId = stored->installSelectionSourceId;
+            job.httpArtifactSha256 = stored->httpArtifactSha256;
+            job.httpArtifactSize = stored->httpArtifactSize;
         }
     }
     return job;

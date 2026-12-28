@@ -149,3 +149,5 @@ arachnel_add_test(test_proton_wined3d
 )
 
 arachnel_add_test(test_proton_requirement)
+
+add_subdirectory(proton_retry)

@@ -1,0 +1,3 @@
+#pragma once
+#include <QString>
+namespace arachnel::core { class ProtonManager; class SettingsStore { public: QString root; QString resolvedDownloadsRoot(const QString&) const{return root;} QString defaultLibraryId() const{return "test";} QString gameDirFor(const QString&,const QString& id) const{return root+"/games/"+id;} QString resolvedProtonId(const QString&, const ProtonManager&) const{return {};} }; }

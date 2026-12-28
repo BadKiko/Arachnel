@@ -49,6 +49,28 @@ JobEntry jobFromJson(const QJsonObject& obj)
     job.expectedSteamAppId = obj.value(QStringLiteral("expectedSteamAppId")).toString();
     job.createdAt = obj.value(QStringLiteral("createdAt")).toString();
     job.completedAt = obj.value(QStringLiteral("completedAt")).toString();
+    job.installRetryReason = obj.value(QStringLiteral("installRetryReason")).toString();
+    const QJsonObject selection = obj.value(QStringLiteral("installSelection")).toObject();
+    if (selection.value(QStringLiteral("addons")).isArray()) {
+        job.installSelectionJobId = selection.value(QStringLiteral("jobId")).toString();
+        job.installSelectionEntryId = selection.value(QStringLiteral("entryId")).toString();
+        job.installSelectionSourceId = selection.value(QStringLiteral("sourceId")).toString();
+        job.hasInstallSelection = !job.installSelectionJobId.isEmpty()
+                                  && !job.installSelectionEntryId.isEmpty()
+                                  && !job.installSelectionSourceId.isEmpty();
+        for (const auto& value : selection.value(QStringLiteral("addons")).toArray()) {
+            if (!value.isString()) {
+                job.hasInstallSelection = false;
+                job.installSelection.clear();
+                break;
+            }
+            job.installSelection.append(value.toString());
+        }
+    }
+    job.httpArtifactSha256 = QByteArray::fromHex(obj.value(QStringLiteral("httpArtifactSha256")).toString().toLatin1());
+    job.httpArtifactSize = obj.value(QStringLiteral("httpArtifactSize")).toVariant().toLongLong();
+    if (!obj.contains(QStringLiteral("httpArtifactSize")))
+        job.httpArtifactSize = -1;
     return job;
 }
 
@@ -82,6 +104,20 @@ QJsonObject jobToJson(const JobEntry& job)
         obj.insert(QStringLiteral("expectedSteamAppId"), job.expectedSteamAppId);
     obj.insert(QStringLiteral("createdAt"), job.createdAt);
     obj.insert(QStringLiteral("completedAt"), job.completedAt);
+    if (!job.installRetryReason.isEmpty())
+        obj.insert(QStringLiteral("installRetryReason"), job.installRetryReason);
+    if (job.hasInstallSelection) {
+        QJsonObject selection;
+        selection.insert(QStringLiteral("jobId"), job.installSelectionJobId);
+        selection.insert(QStringLiteral("entryId"), job.installSelectionEntryId);
+        selection.insert(QStringLiteral("sourceId"), job.installSelectionSourceId);
+        selection.insert(QStringLiteral("addons"), QJsonArray::fromStringList(job.installSelection));
+        obj.insert(QStringLiteral("installSelection"), selection);
+    }
+    if (job.httpArtifactSha256.size() == 32 && job.httpArtifactSize >= 0) {
+        obj.insert(QStringLiteral("httpArtifactSha256"), QString::fromLatin1(job.httpArtifactSha256.toHex()));
+        obj.insert(QStringLiteral("httpArtifactSize"), static_cast<double>(job.httpArtifactSize));
+    }
     return obj;
 }
 

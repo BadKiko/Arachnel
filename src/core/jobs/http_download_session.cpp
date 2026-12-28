@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 
 namespace arachnel::core {
 
@@ -126,10 +127,19 @@ bool HttpDownloadSession::addJob(const QString& jobId, const QString& url, const
             emit httpFailed(jobId, QCoreApplication::translate("Core", "Failed to save file"));
             return;
         }
-        file.write(reply->readAll());
+        const QByteArray payload = reply->readAll();
+        if (file.write(payload) != payload.size() || !file.flush()) {
+            file.close();
+            QFile::remove(filePath);
+            reply->deleteLater();
+            emit httpFailed(jobId, QCoreApplication::translate("Core", "Failed to save file"));
+            return;
+        }
         file.close();
         reply->deleteLater();
-        emit httpFinished(jobId, filePath);
+        emit httpFinished(jobId, filePath,
+                          QCryptographicHash::hash(payload, QCryptographicHash::Sha256),
+                          payload.size());
     });
 
     return true;
