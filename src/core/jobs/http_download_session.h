@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QString>
 
+class QNetworkReply;
+
 namespace arachnel::core {
 
 class HttpDownloadSession : public QObject
@@ -25,6 +27,9 @@ signals:
     void httpFailed(const QString& jobId, const QString& error);
 
 private:
+    void scheduleDrain(const QString& jobId, QNetworkReply* reply);
+    void drain(const QString& jobId, QNetworkReply* reply);
+
     struct Impl;
     Impl* m_impl = nullptr;
 };

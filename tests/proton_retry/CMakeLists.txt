@@ -33,3 +33,9 @@ target_include_directories(test_proton_retry PRIVATE ${_isolated} ${_core}/jobs 
     ${_core}/library ${_core}/runtime ${_core})
 target_link_libraries(test_proton_retry PRIVATE Qt6::Core Qt6::Network Qt6::Test Qt6::Gui Qt6::Concurrent)
 add_test(NAME test_proton_retry COMMAND test_proton_retry)
+
+add_executable(test_http_streaming test_http_streaming.cpp
+    ${_core}/jobs/http_download_session.cpp ${_core}/jobs/http_download_session.h)
+target_include_directories(test_http_streaming PRIVATE ${_core}/jobs)
+target_link_libraries(test_http_streaming PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+add_test(NAME test_http_streaming COMMAND test_http_streaming)
