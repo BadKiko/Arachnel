@@ -154,6 +154,33 @@ arachnel_add_test(test_runtime_vc_prefix ${_core}/runtime/runtime_manifest_probe
 target_include_directories(test_runtime_vc_prefix PRIVATE ${_core}/runtime)
 set_target_properties(test_runtime_vc_prefix PROPERTIES AUTOMOC ON)
 
+qt_add_executable(test_torrent_lifecycle
+    torrent_completion/test_torrent_lifecycle.cpp
+    torrent_completion/isolated_torrent_settings.cpp
+    ${_core}/torrent/torrent_session.h
+    ${_core}/torrent/torrent_session.cpp
+    ${_core}/torrent/torrent_session_poll.cpp
+)
+set_target_properties(test_torrent_lifecycle PROPERTIES AUTOMOC ON)
+target_include_directories(test_torrent_lifecycle PRIVATE ${_core}/torrent)
+target_compile_definitions(test_torrent_lifecycle PRIVATE ARACHNEL_TORRENT_ISOLATED_TEST=1)
+target_link_libraries(test_torrent_lifecycle PRIVATE Qt6::Core Qt6::Test)
+if(TARGET PkgConfig::LIBTORRENT)
+    target_link_libraries(test_torrent_lifecycle PRIVATE PkgConfig::LIBTORRENT)
+elseif(TARGET torrent-rasterbar)
+    target_link_libraries(test_torrent_lifecycle PRIVATE torrent-rasterbar)
+    get_target_property(_torrent_type torrent-rasterbar TYPE)
+    if(WIN32 AND _torrent_type STREQUAL "SHARED_LIBRARY")
+        add_custom_command(TARGET test_torrent_lifecycle POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:torrent-rasterbar>" "$<TARGET_FILE_DIR:test_torrent_lifecycle>"
+        )
+    endif()
+else()
+    message(FATAL_ERROR "Application libtorrent target is unavailable for test_torrent_lifecycle")
+endif()
+add_test(NAME test_torrent_lifecycle COMMAND test_torrent_lifecycle)
+
 if(WIN32)
     add_executable(test_shell_game_fixture test_shell_game_fixture.cpp)
     arachnel_add_test(test_shell_game_win
