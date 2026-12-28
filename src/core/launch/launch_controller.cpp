@@ -604,6 +604,8 @@ bool LaunchController::hasLaunchLog(const QString& gameId) const
 void LaunchController::notifyUntracked()
 {
     m_timer->stop();
+    if (m_shellGame && !m_shellGameAdopted)
+        logLine(QStringLiteral("Windows game tracking: %1").arg(m_shellGame->diagnosticSummary()));
     const QString message = QCoreApplication::translate(
         "Core", "Could not track the game process. It may still be running.");
     logLine(message);

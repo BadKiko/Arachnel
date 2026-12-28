@@ -19,6 +19,11 @@ public:
         : m_shellPid(shellPid), m_shellCreated(shellCreated),
           m_program(normalizeWindowsPath(program)) {}
 
+    bool matchesPath(const QString& path) const
+    {
+        return normalizeWindowsPath(path).compare(m_program, Qt::CaseInsensitive) == 0;
+    }
+
     qint64 uniqueChild(const QVector<ShellGameCandidate>& candidates) const
     {
         if (m_shellPid <= 0 || !m_shellCreated || m_program.isEmpty())
@@ -27,8 +32,7 @@ public:
         for (const auto& candidate : candidates) {
             if (candidate.pid <= 0 || candidate.parentPid != m_shellPid
                 || candidate.created < m_shellCreated || candidate.created == 0
-                || normalizeWindowsPath(candidate.path)
-                       .compare(m_program, Qt::CaseInsensitive) != 0)
+                || !matchesPath(candidate.path))
                 continue;
             if (found && found != candidate.pid)
                 return -1;
