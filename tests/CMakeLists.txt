@@ -150,6 +150,10 @@ arachnel_add_test(test_proton_wined3d
 
 arachnel_add_test(test_proton_requirement)
 
+arachnel_add_test(test_runtime_vc_prefix ${_core}/runtime/runtime_manifest_probe.cpp)
+target_include_directories(test_runtime_vc_prefix PRIVATE ${_core}/runtime)
+set_target_properties(test_runtime_vc_prefix PROPERTIES AUTOMOC ON)
+
 if(WIN32)
     add_executable(test_shell_game_fixture test_shell_game_fixture.cpp)
     arachnel_add_test(test_shell_game_win
