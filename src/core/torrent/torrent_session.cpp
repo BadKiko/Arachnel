@@ -2,8 +2,24 @@
 
 #include "torrent_settings.h"
 
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+#include <QTemporaryDir>
+#endif
 
 #include "torrent_session_internal.h"
+
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+namespace {
+QString testResumeDirectory;
+}
+
+void TorrentSession::setTestResumeDirectory(const QTemporaryDir& directory)
+{
+    if (!directory.isValid())
+        qFatal("Torrent test resume directory must be a valid temporary directory");
+    testResumeDirectory = directory.path();
+}
+#endif
 
 TorrentSession::TorrentSession(QObject* parent)
     : QObject(parent)
@@ -63,10 +79,16 @@ void TorrentSession::shutdown()
 
 QString TorrentSession::resumeDirectory()
 {
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    if (testResumeDirectory.isEmpty() || !QDir(testResumeDirectory).exists())
+        qFatal("Torrent test resume directory must be set to an existing temporary directory");
+    return testResumeDirectory;
+#else
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                         + QStringLiteral("/torrent_resume");
     QDir().mkpath(dir);
     return dir;
+#endif
 }
 
 QString TorrentSession::resumeFilePath(const QString& jobId) const
@@ -166,6 +188,18 @@ bool TorrentSession::addJob(const QString& jobId, const QString& magnetUri, cons
 
     params.save_path = savePath.toStdString();
 
+    // Reject duplicate hashes before libtorrent can merge them into an existing handle.
+    for (auto it = m_impl->handles.cbegin(); it != m_impl->handles.cend(); ++it) {
+        if (!it.value().is_valid())
+            continue;
+        const auto hashes = it.value().info_hashes();
+        if ((hashes.has_v1() && params.info_hashes.has_v1()
+             && hashes.v1 == params.info_hashes.v1)
+            || (hashes.has_v2() && params.info_hashes.has_v2()
+                && hashes.v2 == params.info_hashes.v2))
+            return false;
+    }
+
     const lt::torrent_handle handle = m_impl->session.add_torrent(params, ec);
     if (ec) {
         emit torrentFailed(jobId, libtorrentErrorMessage(ec));
@@ -178,13 +212,9 @@ bool TorrentSession::addJob(const QString& jobId, const QString& magnetUri, cons
             return false;
     }
 
-    // libtorrent can return an existing handle for a duplicate info hash. Its storage path
-    // belongs to the first job; do not report a different directory as completed.
-    for (auto it = m_impl->handles.cbegin(); it != m_impl->handles.cend(); ++it) {
-        if (it.value() == handle
-            && QDir(m_impl->savePaths.value(it.key())).canonicalPath() != QDir(savePath).canonicalPath())
-            return false;
-    }
+    // Pause and storage belong to the handle, so one handle cannot represent two jobs.
+    if (m_impl->hasHandle(handle))
+        return false;
 
     torrent_settings::tuneActiveDownloadHandle(handle);
     m_impl->metadataStallSinceMs.remove(jobId);

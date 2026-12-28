@@ -25,6 +25,23 @@
 
 namespace {
 
+lt::session_params torrentSessionParams()
+{
+    lt::session_params params{};
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    params.settings.set_str(lt::settings_pack::listen_interfaces, "");
+    params.settings.set_bool(lt::settings_pack::enable_dht, false);
+    params.settings.set_bool(lt::settings_pack::enable_lsd, false);
+    params.settings.set_bool(lt::settings_pack::enable_upnp, false);
+    params.settings.set_bool(lt::settings_pack::enable_natpmp, false);
+    params.settings.set_bool(lt::settings_pack::enable_incoming_tcp, false);
+    params.settings.set_bool(lt::settings_pack::enable_outgoing_tcp, false);
+    params.settings.set_bool(lt::settings_pack::enable_incoming_utp, false);
+    params.settings.set_bool(lt::settings_pack::enable_outgoing_utp, false);
+#endif
+    return params;
+}
+
 QString statusStateLabel(const lt::torrent_status& status)
 {
     switch (status.state) {
@@ -66,7 +83,7 @@ namespace arachnel::core {
 
 struct TorrentSession::Impl
 {
-    lt::session session{lt::session_params{}};
+    lt::session session{torrentSessionParams()};
     QHash<QString, lt::torrent_handle> handles;
     QHash<QString, QString> savePaths;
     QHash<QString, QString> magnetUris;

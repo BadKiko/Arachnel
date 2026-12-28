@@ -6,6 +6,9 @@
 #include <memory>
 
 class QTimer;
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+class QTemporaryDir;
+#endif
 
 namespace arachnel::core {
 
@@ -29,6 +32,10 @@ public:
     void removeResumeFile(const QString& jobId);
 
     static QString resumeDirectory();
+
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    static void setTestResumeDirectory(const QTemporaryDir& directory);
+#endif
 
 signals:
     void torrentProgress(const QString& jobId, int progress, qint64 downloaded, qint64 total,

@@ -14,7 +14,8 @@ endif()
 get_filename_component(_torrent "${CMAKE_CURRENT_SOURCE_DIR}/../../src/core/torrent" ABSOLUTE)
 add_executable(test_torrent_lifecycle test_torrent_lifecycle.cpp
     ${_torrent}/torrent_session.cpp ${_torrent}/torrent_session.h
-    ${_torrent}/torrent_session_poll.cpp ${_torrent}/torrent_settings.cpp)
+    ${_torrent}/torrent_session_poll.cpp isolated_torrent_settings.cpp)
+target_compile_definitions(test_torrent_lifecycle PRIVATE ARACHNEL_TORRENT_ISOLATED_TEST=1)
 target_include_directories(test_torrent_lifecycle PRIVATE ${_torrent})
 target_link_libraries(test_torrent_lifecycle PRIVATE Qt6::Core Qt6::Test ${_torrent_target})
 enable_testing()
