@@ -3389,6 +3389,14 @@
         <translation type="unfinished">Настройки игры</translation>
     </message>
     <message>
+        <source>Use WineD3D with Proton</source>
+        <translation>???????????? WineD3D ? Proton</translation>
+    </message>
+    <message>
+        <source>Use OpenGL instead of Vulkan for this game's Proton launch.</source>
+        <translation>???????????? OpenGL ?????? Vulkan ??? ??????? ???? ???? ????? Proton.</translation>
+    </message>
+    <message>
         <location line="+24"/>
         <source>Desktop shortcut</source>
         <translation type="unfinished">Ярлык на рабочий стол</translation>

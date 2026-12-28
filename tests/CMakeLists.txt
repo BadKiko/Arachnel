@@ -77,3 +77,11 @@ arachnel_add_test(test_shell_game_match)
 arachnel_add_test(test_heal_windows_install_layout ${_core}/util/file_utils.cpp)
 
 arachnel_add_test(test_heal_unity_atomic ${_core}/util/file_utils.cpp)
+
+arachnel_add_test(test_proton_wined3d
+    ${_core}/settings/settings_store.cpp
+    ${_core}/settings/settings_store_persistence.cpp
+    ${_core}/library/storage_library.cpp
+    ${_core}/library/storage_library_model.cpp
+    ${_core}/plugins/source_plugin_model.cpp
+)

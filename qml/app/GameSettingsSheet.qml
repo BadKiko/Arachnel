@@ -129,6 +129,11 @@ MD.BottomSheet {
         function onJobsChanged() { root.detailsRevision++ }
     }
 
+    Connections {
+        target: Core.settings
+        function onGameProtonWineD3DChanged() { root.detailsRevision++ }
+    }
+
     onOpened: {
         if (root.onLinux)
             Core.refreshAvailableProtons()
@@ -309,6 +314,38 @@ MD.BottomSheet {
                             text: modelData.name
                             checked: (root.info.protonId ?? "") === modelData.id
                             onClicked: Core.setGameProtonId(root.gameId, modelData.id)
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: MD.Token.spacing.medium
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        MD.Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Use WineD3D with Proton")
+                            typescale: MD.Token.typescale.body_large
+                        }
+                        MD.Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Use OpenGL instead of Vulkan for this game's Proton launch.")
+                            color: MD.Token.color.on_surface_variant
+                            typescale: MD.Token.typescale.body_small
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                    MD.Switch {
+                        Accessible.name: qsTr("Use WineD3D with Proton")
+                        checked: {
+                            const _rev = root.detailsRevision
+                            return Core.settings.gameProtonWineD3D(root.gameId)
+                        }
+                        onClicked: {
+                            Core.settings.setGameProtonWineD3D(root.gameId, checked)
                         }
                     }
                 }
