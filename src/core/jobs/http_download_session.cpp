@@ -72,6 +72,16 @@ HttpDownloadSession::~HttpDownloadSession()
     shutdown();
 }
 
+#ifdef ARACHNEL_HTTP_STREAM_TEST
+qint64 HttpDownloadSession::testStagedBytes(const QString& jobId) const
+{
+    if (!m_impl)
+        return -1;
+    const auto transfer = m_impl->transfers.value(jobId);
+    return transfer ? transfer->size : -1;
+}
+#endif
+
 void HttpDownloadSession::shutdown()
 {
     if (!m_impl)

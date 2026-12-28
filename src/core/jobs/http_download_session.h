@@ -20,6 +20,11 @@ public:
     void cancel(const QString& jobId);
     void shutdown();
 
+#ifdef ARACHNEL_HTTP_STREAM_TEST
+    // Test-only observation after a chunk is written and hashed.
+    qint64 testStagedBytes(const QString& jobId) const;
+#endif
+
 signals:
     void httpProgress(const QString& jobId, int progress, qint64 downloaded, qint64 total);
     void httpFinished(const QString& jobId, const QString& filePath,
