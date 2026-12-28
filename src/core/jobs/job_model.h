@@ -5,6 +5,7 @@
 #include <QAbstractListModel>
 #include <QString>
 #include <QVariantMap>
+#include <QStringList>
 
 namespace arachnel::core {
 
@@ -34,6 +35,15 @@ struct JobEntry {
     QString expectedSteamAppId;
     QString createdAt;
     QString completedAt;
+    // Internal retry metadata; not exposed through plugin or QML APIs.
+    QString installRetryReason;
+    bool hasInstallSelection = false;
+    QStringList installSelection;
+    QString installSelectionJobId;
+    QString installSelectionEntryId;
+    QString installSelectionSourceId;
+    QByteArray httpArtifactSha256;
+    qint64 httpArtifactSize = -1;
 };
 
 class JobModel : public QAbstractListModel

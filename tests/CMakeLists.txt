@@ -160,3 +160,5 @@ if(WIN32)
     target_link_libraries(test_shell_game_win PRIVATE shell32)
     add_dependencies(test_shell_game_win test_shell_game_fixture)
 endif()
+
+add_subdirectory(proton_retry)

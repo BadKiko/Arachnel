@@ -12,6 +12,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QPointer>
 
 namespace arachnel::core {
 
@@ -37,6 +38,14 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
                                                const QString& savePath, JobKind kind,
                                                const QString& libraryId, const QString& jobId)
 {
+    const JobEntry* job = jobId.isEmpty() ? nullptr : m_jobStore->jobById(jobId);
+    if ((!entry.sourceId.isEmpty() && entry.sourceId != sourceId)
+        || (!jobId.isEmpty() && (!job || job->entryId != entry.id || job->sourceId != sourceId)))
+        return;
+    const auto active = m_installSessions.constFind(entry.id);
+    if (active != m_installSessions.cend()
+        && (active->gameJobId != jobId || active->sourceId != sourceId))
+        return;
     if (m_installingEntries.contains(entry.id)) {
         m_hooks.showNotice(QCoreApplication::translate("Core", "Installation of %1 is already in progress")
                                .arg(entry.title),
@@ -80,13 +89,32 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
 
     if (installRequiresProton(false, true, plan.analysis.kind) && m_hooks.ensureProtonReady
         && !m_hooks.ensureProtonReady()) {
+        const auto session = m_installSessions.constFind(entry.id);
+        if (session != m_installSessions.cend() && session->gameJobId == jobId
+            && session->sourceId == sourceId)
+            clearSession(entry.id);
         if (!jobId.isEmpty())
-            m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("failed"),
-                                           QStringLiteral("Install failed: Proton required"));
+            m_jobOrchestrator->setProtonRequired(jobId);
         return;
     }
 
+    const JobEntry* retryJob = jobId.isEmpty() ? nullptr : m_jobStore->jobById(jobId);
+    if (!jobId.isEmpty()
+        && (!retryJob || retryJob->entryId != entry.id || retryJob->sourceId != sourceId))
+        return;
+    const auto sessionAfterGate = m_installSessions.constFind(entry.id);
+    if (sessionAfterGate != m_installSessions.cend()
+        && (sessionAfterGate->gameJobId != jobId || sessionAfterGate->sourceId != sourceId))
+        return;
+    if (sessionAfterGate == m_installSessions.cend() && retryJob && retryJob->hasInstallSelection
+        && retryJob->installSelectionJobId == jobId
+        && retryJob->installSelectionEntryId == entry.id
+        && retryJob->installSelectionSourceId == sourceId)
+        beginInstallSession(entry.id, jobId, sourceId, retryJob->installSelection);
+
     m_installingEntries.insert(entry.id);
+    const quint64 generation = ++m_nextInstallGeneration;
+    m_installGenerations.insert(entry.id, generation);
     const InstallKind detectedKind = plan.analysis.kind;
     m_hooks.syncCatalogInstallKind(entry.id, detectedKind);
     ctx.installKind = detectedKind;
@@ -100,8 +128,28 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
 
     m_pluginHost->runInstallAsync(
         plan.installerPlugin, ctx,
-        [this, entry, sourceId, savePath, kind, libId, jobId, detectedKind](const InstallResult& result) {
+        [this, guard = QPointer<InstallSessionService>(this), entry, sourceId, savePath, kind,
+         libId, jobId, detectedKind, generation](const InstallResult& result) {
+            if (!guard)
+                return;
+            if (m_installGenerations.value(entry.id) != generation)
+                return;
+            m_installGenerations.remove(entry.id);
             m_installingEntries.remove(entry.id);
+            const JobEntry* current = jobId.isEmpty() ? nullptr : m_jobStore->jobById(jobId);
+            if (!jobId.isEmpty() && (!current || current->entryId != entry.id
+                                     || current->sourceId != sourceId
+                                     || current->status == QStringLiteral("cancelled"))) {
+                const auto stale = m_installSessions.constFind(entry.id);
+                if (stale != m_installSessions.cend() && stale->gameJobId == jobId
+                    && stale->sourceId == sourceId)
+                    clearSession(entry.id);
+                return;
+            }
+            const auto session = m_installSessions.constFind(entry.id);
+            if (session != m_installSessions.cend()
+                && (session->gameJobId != jobId || session->sourceId != sourceId))
+                return;
             if (!result.success) {
                 const QString detail = result.error.isEmpty()
                                            ? QStringLiteral("Install failed")
@@ -127,7 +175,7 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
                 session->installStep = 1;
                 syncInstallSessionPhase(entry.id);
                 advanceInstallSession(entry.id);
-            } else {
+            } else if (jobId.isEmpty()) {
                 for (const auto& addon : entry.addons) {
                     if (!m_hooks.isAddonInstalled(entry.id, addon.id)) {
                         const QString artifactPath = m_hooks.addonArtifactPath(entry.id, addon.id);
@@ -135,9 +183,9 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
                             startPluginAddonInstall(entry, addon, sourceId, artifactPath, jobId);
                     }
                 }
-                if (!jobId.isEmpty())
-                    m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("completed"),
-                                                   QStringLiteral("Installed"));
+            } else {
+                m_jobOrchestrator->setJobPhase(jobId, QStringLiteral("completed"),
+                                               QStringLiteral("Installed"));
             }
             m_hooks.reconcileJobInstallState();
             m_hooks.showNotice(kind == JobKind::Update
@@ -150,6 +198,24 @@ void InstallSessionService::startPluginInstall(const CatalogEntry& entry, const 
 void InstallSessionService::beginInstallSession(const QString& entryId, const QString& gameJobId,
                                                 const QString& sourceId, const QStringList& addonIds)
 {
+    const auto active = m_installSessions.constFind(entryId);
+    if (active != m_installSessions.cend()
+        && (active->gameJobId != gameJobId || active->sourceId != sourceId))
+        return;
+    if (const JobEntry* current = m_jobStore->jobById(gameJobId)) {
+        if (current->entryId != entryId || current->sourceId != sourceId)
+            return;
+        JobEntry updated = *current;
+        updated.hasInstallSelection = true;
+        updated.installSelection = addonIds;
+        updated.installSelectionJobId = gameJobId;
+        updated.installSelectionEntryId = entryId;
+        updated.installSelectionSourceId = sourceId;
+        m_jobStore->upsertJob(updated);
+        m_jobStore->save();
+    } else if (!gameJobId.isEmpty()) {
+        return;
+    }
     m_installSessions.insert(
         entryId, {gameJobId, sourceId, addonIds, 1, 1 + static_cast<int>(addonIds.size()), false});
     m_installSelectedAddons.insert(entryId, addonIds);
@@ -230,8 +296,15 @@ void InstallSessionService::advanceInstallSession(const QString& entryId)
             ++installedCount;
             continue;
         }
+        const QString sessionJobId = it->gameJobId;
+        const QString sessionSourceId = it->sourceId;
         startPluginAddonInstall(*parent, *addon, it->sourceId, artifactPath, it->gameJobId,
-                                [this, entryId](bool success) {
+                                [this, entryId, sessionJobId, sessionSourceId](bool success) {
+                                    const auto current = m_installSessions.constFind(entryId);
+                                    if (current == m_installSessions.cend()
+                                        || current->gameJobId != sessionJobId
+                                        || current->sourceId != sessionSourceId)
+                                        return;
                                     if (!success)
                                         clearSession(entryId);
                                     else
@@ -263,6 +336,7 @@ void InstallSessionService::completePluginDownload(const CatalogEntry& entry, co
 
 void InstallSessionService::cancelEntry(const QString& entryId)
 {
+    m_installGenerations.remove(entryId);
     m_installingEntries.remove(entryId);
     clearSession(entryId);
 }

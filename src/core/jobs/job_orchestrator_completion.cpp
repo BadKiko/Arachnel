@@ -5,6 +5,7 @@
 #include "torrent_session.h"
 
 #include <QDateTime>
+#include <QFileInfo>
 
 namespace arachnel::core {
 namespace {
@@ -214,6 +215,19 @@ void JobOrchestrator::retryJob(const QString& jobId)
         emit pluginDownloadResumeRequested(jobId);
         return;
     }
+    // Older jobs without integrity metadata follow the ordinary download retry.
+    if (job.httpDownload && job.status == QStringLiteral("failed")
+        && job.installRetryReason == QStringLiteral("proton-required-v1")
+        && job.httpArtifactSha256.size() == 32 && job.httpArtifactSize > 0) {
+        if (!QFileInfo::exists(job.artifactPath) && !QFileInfo(job.artifactPath).isSymLink()) {
+            job.installRetryReason.clear();
+            persistJob(job);
+            retryJob(jobId);
+            return;
+        }
+        verifyHttpInstallRetry(job);
+        return;
+    }
     if (job.magnetUri.isEmpty())
         return;
 
@@ -226,6 +240,9 @@ void JobOrchestrator::retryJob(const QString& jobId)
     job.bytesDownloaded = 0;
     job.totalBytes = 0;
     job.artifactPath.clear();
+    job.httpArtifactSha256.clear();
+    job.httpArtifactSize = -1;
+    job.installRetryReason.clear();
     job.completedAt.clear();
     m_jobKinds.insert(jobId, job.kind);
     updateJobInModel(job);
@@ -317,12 +334,28 @@ void JobOrchestrator::setJobPhase(const QString& jobId, const QString& status,
     JobEntry job = jobFromModelRow(row);
     job.status = status;
     job.detail = detail;
+    job.installRetryReason.clear();
     if (isJobTerminal(status))
         job.completedAt = isoNow();
     else
         job.completedAt.clear();
     updateJobInModel(job);
     persistJob(job);
+}
+
+void JobOrchestrator::setProtonRequired(const QString& jobId)
+{
+    const int row = m_jobs->indexOfJob(jobId);
+    if (row < 0)
+        return;
+    JobEntry job = jobFromModelRow(row);
+    job.installRetryReason = QStringLiteral("proton-required-v1");
+    job.status = QStringLiteral("failed");
+    job.detail = QStringLiteral("Install failed: Proton required");
+    job.completedAt = isoNow();
+    updateJobInModel(job);
+    persistJob(job);
+    flushPersistence();
 }
 
 void JobOrchestrator::onTorrentFinished(const QString& jobId, const QString& savePath)
@@ -390,7 +423,8 @@ void JobOrchestrator::onHttpProgress(const QString& jobId, int progress, qint64 
     persistJob(job);
 }
 
-void JobOrchestrator::onHttpFinished(const QString& jobId, const QString& filePath)
+void JobOrchestrator::onHttpFinished(const QString& jobId, const QString& filePath,
+                                     const QByteArray& sha256, qint64 size)
 {
     const int row = m_jobs->indexOfJob(jobId);
     if (row < 0)
@@ -403,6 +437,9 @@ void JobOrchestrator::onHttpFinished(const QString& jobId, const QString& filePa
     job.progress = 100;
     job.detail = QStringLiteral("Download complete");
     job.artifactPath = filePath;
+    job.httpArtifactSha256 = sha256;
+    job.httpArtifactSize = size;
+    job.installRetryReason.clear();
     job.completedAt = isoNow();
     updateJobInModel(job);
     persistJob(job);

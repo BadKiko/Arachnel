@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QString>
 
+class QNetworkReply;
+
 namespace arachnel::core {
 
 class HttpDownloadSession : public QObject
@@ -20,10 +22,14 @@ public:
 
 signals:
     void httpProgress(const QString& jobId, int progress, qint64 downloaded, qint64 total);
-    void httpFinished(const QString& jobId, const QString& filePath);
+    void httpFinished(const QString& jobId, const QString& filePath,
+                      const QByteArray& sha256, qint64 size);
     void httpFailed(const QString& jobId, const QString& error);
 
 private:
+    void scheduleDrain(const QString& jobId, QNetworkReply* reply);
+    void drain(const QString& jobId, QNetworkReply* reply);
+
     struct Impl;
     Impl* m_impl = nullptr;
 };

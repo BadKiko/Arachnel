@@ -104,6 +104,8 @@ private:
     QSet<QString> m_installingAddons;
     QHash<QString, QStringList> m_installSelectedAddons;
     QHash<QString, GameInstallSession> m_installSessions;
+    QHash<QString, quint64> m_installGenerations;
+    quint64 m_nextInstallGeneration = 0;
 };
 
 } // namespace arachnel::core

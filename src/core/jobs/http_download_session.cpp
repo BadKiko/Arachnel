@@ -1,38 +1,62 @@
 #include "http_download_session.h"
+#include "http_stream_write.h"
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QTimer>
 #include <QUrl>
-#include <QCoreApplication>
+
+#include <memory>
 
 namespace arachnel::core {
 
 struct HttpDownloadSession::Impl {
+    struct Transfer {
+        QNetworkReply* reply = nullptr;
+        QString directory;
+        QString filePath;
+        std::unique_ptr<QSaveFile> file;
+        QCryptographicHash hash{QCryptographicHash::Sha256};
+        qint64 size = 0;
+        bool finished = false;
+        bool scheduled = false;
+    };
+
     QNetworkAccessManager network;
-    QHash<QString, QNetworkReply*> replies;
+    QHash<QString, std::shared_ptr<Transfer>> transfers;
 };
 
 namespace {
 
+constexpr qint64 kChunkSize = 64 * 1024;
+constexpr qint64 kDrainBudget = 256 * 1024;
+
 QString filenameFromContentDisposition(const QString& header)
 {
     const QRegularExpression re(QStringLiteral(R"(filename\*?=(?:UTF-8''|")?([^";]+))"),
-                              QRegularExpression::CaseInsensitiveOption);
+                                QRegularExpression::CaseInsensitiveOption);
     const auto match = re.match(header);
-    if (!match.hasMatch())
-        return {};
-    return QUrl::fromPercentEncoding(match.captured(1).toUtf8());
+    return match.hasMatch() ? QUrl::fromPercentEncoding(match.captured(1).toUtf8()) : QString();
 }
 
-QString sanitizeFileName(QString name)
+QString finalFileName(QNetworkReply* reply)
 {
+    QString name = filenameFromContentDisposition(
+        reply->header(QNetworkRequest::ContentDispositionHeader).toString());
+    if (name.isEmpty())
+        name = QFileInfo(reply->url().path()).fileName();
     name.replace(QRegularExpression(QStringLiteral(R"([<>:"/\\|?*])")), QStringLiteral("_"));
-    return name.trimmed();
+    name = name.trimmed();
+    return name.isEmpty() || name == QStringLiteral(".") || name == QStringLiteral("..")
+               ? QStringLiteral("download.bin") : name;
 }
 
 } // namespace
@@ -52,16 +76,13 @@ void HttpDownloadSession::shutdown()
 {
     if (!m_impl)
         return;
-
-    for (auto it = m_impl->replies.begin(); it != m_impl->replies.end(); ++it) {
-        QNetworkReply* reply = it.value();
-        if (!reply)
-            continue;
-        reply->disconnect(this);
-        reply->abort();
-        delete reply;
+    const auto transfers = m_impl->transfers;
+    m_impl->transfers.clear();
+    for (const auto& transfer : transfers) {
+        transfer->reply->disconnect(this);
+        transfer->reply->abort();
+        delete transfer->reply;
     }
-    m_impl->replies.clear();
     delete m_impl;
     m_impl = nullptr;
 }
@@ -69,14 +90,8 @@ void HttpDownloadSession::shutdown()
 bool HttpDownloadSession::addJob(const QString& jobId, const QString& url, const QString& referer,
                                  const QString& saveDirectory)
 {
-    if (!m_impl)
-        return false;
-    if (jobId.isEmpty() || url.isEmpty() || saveDirectory.isEmpty())
-        return false;
-    if (m_impl->replies.contains(jobId))
-        return false;
-
-    if (!QDir().mkpath(saveDirectory))
+    if (!m_impl || jobId.isEmpty() || url.isEmpty() || saveDirectory.isEmpty()
+        || m_impl->transfers.contains(jobId) || !QDir().mkpath(saveDirectory))
         return false;
 
     QNetworkRequest request(url);
@@ -86,65 +101,139 @@ bool HttpDownloadSession::addJob(const QString& jobId, const QString& url, const
         request.setRawHeader("Referer", referer.toUtf8());
 
     QNetworkReply* reply = m_impl->network.get(request);
-    m_impl->replies.insert(jobId, reply);
+    reply->setReadBufferSize(kDrainBudget);
+    auto transfer = std::make_shared<Impl::Transfer>();
+    transfer->reply = reply;
+    transfer->directory = saveDirectory;
+    m_impl->transfers.insert(jobId, transfer);
 
     connect(reply, &QNetworkReply::downloadProgress, this,
             [this, jobId](qint64 received, qint64 total) {
-                const int progress =
-                    total > 0 ? static_cast<int>((received * 100) / total) : 0;
+                const int progress = total > 0 ? static_cast<int>((received * 100) / total) : 0;
                 emit httpProgress(jobId, progress, received, total);
             });
-
-    connect(reply, &QNetworkReply::finished, this, [this, jobId, reply, saveDirectory]() {
-        if (!m_impl) {
-            reply->deleteLater();
+    connect(reply, &QNetworkReply::redirected, this, [this, jobId, reply](const QUrl&) {
+        if (!m_impl)
             return;
-        }
-        m_impl->replies.remove(jobId);
-
-        if (reply->error() != QNetworkReply::NoError) {
-            const QString error = reply->errorString();
-            reply->deleteLater();
-            emit httpFailed(jobId, error);
+        const auto current = m_impl->transfers.value(jobId);
+        if (!current || current->reply != reply)
             return;
-        }
-
-        QString fileName = filenameFromContentDisposition(
-            reply->header(QNetworkRequest::ContentDispositionHeader).toString());
-        if (fileName.isEmpty()) {
-            const QUrl sourceUrl(reply->url());
-            fileName = QFileInfo(sourceUrl.path()).fileName();
-        }
-        fileName = sanitizeFileName(fileName);
-        if (fileName.isEmpty())
-            fileName = QStringLiteral("download.bin");
-
-        const QString filePath = QDir(saveDirectory).absoluteFilePath(fileName);
-        QFile file(filePath);
-        if (!file.open(QIODevice::WriteOnly)) {
-            reply->deleteLater();
-            emit httpFailed(jobId, QCoreApplication::translate("Core", "Failed to save file"));
-            return;
-        }
-        file.write(reply->readAll());
-        file.close();
-        reply->deleteLater();
-        emit httpFinished(jobId, filePath);
+        // Intermediate response bodies are never part of the final payload.
+        current->file.reset();
+        current->filePath.clear();
+        current->hash.reset();
+        current->size = 0;
     });
-
+    connect(reply, &QNetworkReply::readyRead, this,
+            [this, jobId, reply] { scheduleDrain(jobId, reply); });
+    connect(reply, &QNetworkReply::finished, this, [this, jobId, reply] {
+        if (!m_impl)
+            return;
+        const auto current = m_impl->transfers.value(jobId);
+        if (!current || current->reply != reply)
+            return;
+        current->finished = true;
+        scheduleDrain(jobId, reply);
+    });
     return true;
+}
+
+void HttpDownloadSession::scheduleDrain(const QString& jobId, QNetworkReply* reply)
+{
+    if (!m_impl)
+        return;
+    const auto transfer = m_impl->transfers.value(jobId);
+    if (!transfer || transfer->reply != reply || transfer->scheduled)
+        return;
+    transfer->scheduled = true;
+    QTimer::singleShot(0, this, [this, jobId, guard = QPointer<QNetworkReply>(reply)] {
+        if (guard)
+            drain(jobId, guard);
+    });
+}
+
+void HttpDownloadSession::drain(const QString& jobId, QNetworkReply* reply)
+{
+    if (!m_impl)
+        return;
+    const auto transfer = m_impl->transfers.value(jobId);
+    if (!transfer || transfer->reply != reply)
+        return;
+    transfer->scheduled = false;
+
+    const auto fail = [this, &jobId, reply](const QString& error) {
+        m_impl->transfers.remove(jobId);
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+        emit httpFailed(jobId, error);
+    };
+    const QString saveError = QCoreApplication::translate("Core", "Failed to save file");
+    if (transfer->finished && reply->error() != QNetworkReply::NoError) {
+        fail(reply->errorString());
+        return;
+    }
+
+    const auto openFile = [&]() {
+        if (transfer->file)
+            return true;
+        transfer->filePath = QDir(transfer->directory).absoluteFilePath(finalFileName(reply));
+        transfer->file = std::make_unique<QSaveFile>(transfer->filePath);
+        transfer->file->setDirectWriteFallback(false);
+        return transfer->file->open(QIODevice::WriteOnly);
+    };
+
+    qint64 drained = 0;
+    while (reply->bytesAvailable() > 0 && drained < kDrainBudget) {
+        const QByteArray chunk = reply->read(qMin(kChunkSize, kDrainBudget - drained));
+        if (chunk.isEmpty()) {
+            fail(saveError);
+            return;
+        }
+        drained += chunk.size();
+        if (reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid())
+            continue;
+        if (!openFile()) {
+            fail(saveError);
+            return;
+        }
+        if (!writeHttpChunk(*transfer->file, chunk)) {
+            fail(saveError);
+            return;
+        }
+        transfer->hash.addData(chunk);
+        transfer->size += chunk.size();
+    }
+
+    if (reply->bytesAvailable() > 0) {
+        scheduleDrain(jobId, reply);
+        return;
+    }
+    if (!transfer->finished)
+        return;
+    if (!openFile() || !transfer->file->commit()) {
+        fail(saveError);
+        return;
+    }
+
+    const QString filePath = transfer->filePath;
+    const QByteArray digest = transfer->hash.result();
+    const qint64 size = transfer->size;
+    m_impl->transfers.remove(jobId);
+    reply->deleteLater();
+    emit httpFinished(jobId, filePath, digest, size);
 }
 
 void HttpDownloadSession::cancel(const QString& jobId)
 {
     if (!m_impl)
         return;
-    if (QNetworkReply* reply = m_impl->replies.take(jobId)) {
-        // Disconnect first so abort() cannot re-enter finished → deleteLater, then bare delete.
-        reply->disconnect(this);
-        reply->abort();
-        reply->deleteLater();
-    }
+    const auto transfer = m_impl->transfers.take(jobId);
+    if (!transfer)
+        return;
+    transfer->reply->disconnect(this);
+    transfer->reply->abort();
+    transfer->reply->deleteLater();
 }
 
 } // namespace arachnel::core
