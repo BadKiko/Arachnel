@@ -3,9 +3,13 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTimer>
+#include <QVector>
 
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
@@ -20,6 +24,23 @@
 #include <libtorrent/write_resume_data.hpp>
 
 namespace {
+
+lt::session_params torrentSessionParams()
+{
+    lt::session_params params{};
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    params.settings.set_str(lt::settings_pack::listen_interfaces, "");
+    params.settings.set_bool(lt::settings_pack::enable_dht, false);
+    params.settings.set_bool(lt::settings_pack::enable_lsd, false);
+    params.settings.set_bool(lt::settings_pack::enable_upnp, false);
+    params.settings.set_bool(lt::settings_pack::enable_natpmp, false);
+    params.settings.set_bool(lt::settings_pack::enable_incoming_tcp, false);
+    params.settings.set_bool(lt::settings_pack::enable_outgoing_tcp, false);
+    params.settings.set_bool(lt::settings_pack::enable_incoming_utp, false);
+    params.settings.set_bool(lt::settings_pack::enable_outgoing_utp, false);
+#endif
+    return params;
+}
 
 QString statusStateLabel(const lt::torrent_status& status)
 {
@@ -62,13 +83,16 @@ namespace arachnel::core {
 
 struct TorrentSession::Impl
 {
-    lt::session session{lt::session_params{}};
+    lt::session session{torrentSessionParams()};
     QHash<QString, lt::torrent_handle> handles;
     QHash<QString, QString> savePaths;
     QHash<QString, QString> magnetUris;
     QSet<QString> pausedJobs;
     QHash<QString, qint64> metadataStallSinceMs;
     QHash<QString, qint64> lastPeerRefreshMs;
+    QHash<QString, quint64> jobGenerations;
+    quint64 nextJobGeneration = 0;
+    QVector<lt::torrent_handle> retiringHandles;
 
     // Last values sent through torrentProgress(): an unchanged tick (paused, stalled, idle
     // seeding) is not re-emitted.
@@ -88,6 +112,36 @@ struct TorrentSession::Impl
         }
     };
     QHash<QString, ProgressSnapshot> lastProgress;
+
+    void forgetJob(const QString& jobId, bool keepGeneration = false)
+    {
+        handles.remove(jobId);
+        savePaths.remove(jobId);
+        magnetUris.remove(jobId);
+        pausedJobs.remove(jobId);
+        metadataStallSinceMs.remove(jobId);
+        lastPeerRefreshMs.remove(jobId);
+        lastProgress.remove(jobId);
+        if (!keepGeneration)
+            jobGenerations.remove(jobId);
+    }
+
+    bool hasHandle(const lt::torrent_handle& handle) const
+    {
+        for (auto it = handles.cbegin(); it != handles.cend(); ++it) {
+            if (it.value() == handle)
+                return true;
+        }
+        return false;
+    }
+
+    void pruneRetiringHandles()
+    {
+        for (qsizetype i = retiringHandles.size(); i > 0; --i) {
+            if (!retiringHandles.at(i - 1).is_valid())
+                retiringHandles.removeAt(i - 1);
+        }
+    }
 };
 
 namespace {

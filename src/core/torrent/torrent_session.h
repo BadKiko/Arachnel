@@ -6,6 +6,9 @@
 #include <memory>
 
 class QTimer;
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+class QTemporaryDir;
+#endif
 
 namespace arachnel::core {
 
@@ -30,6 +33,10 @@ public:
 
     static QString resumeDirectory();
 
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    static void setTestResumeDirectory(const QTemporaryDir& directory);
+#endif
+
 signals:
     void torrentProgress(const QString& jobId, int progress, qint64 downloaded, qint64 total,
                          int downloadRate, int numPeers, const QString& state);
@@ -47,6 +54,8 @@ private:
     QTimer* m_pollTimer = nullptr;
     QTimer* m_resumeTimer = nullptr;
     bool m_available = true;
+    bool m_polling = false;
+    bool m_shuttingDown = false;
 };
 
 } // namespace arachnel::core
