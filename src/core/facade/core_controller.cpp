@@ -194,6 +194,11 @@ bool CoreController::gameUntracked() const
     return m_launchController && m_launchController->gameUntracked();
 }
 
+bool CoreController::canRetryGameTracking() const
+{
+    return m_launchController && m_launchController->canRetryGameTracking();
+}
+
 QString CoreController::untrackedGameToken() const
 {
     return m_launchController ? m_launchController->untrackedToken() : QString();

@@ -232,6 +232,8 @@ void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
     m_processId = processId;
     m_shellGame = std::move(shellGame);
     m_shellGameAdopted = false;
+    m_shellClock.start();
+    const quint64 discoveryToken = m_shellDiscovery.begin(m_shellClock.elapsed());
     m_launchStartedAt = QDateTime::currentDateTime();
     m_watchingOnlineFix = watchingOnlineFix;
     m_watchHints = watchHints;
@@ -240,8 +242,6 @@ void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
     m_onlineFixWatchUntil =
         watchingOnlineFix ? m_launchStartedAt.addMSecs(kOnlineFixWatchMs) : QDateTime();
     if (m_shellGame) {
-        m_shellClock.start();
-        m_shellDiscovery.begin(m_shellClock.elapsed());
         m_timer->setInterval(kShellPollIntervalMs);
         logLine(QCoreApplication::translate("Core", "Starting game process"));
     } else {
@@ -249,6 +249,11 @@ void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
         logLine(QCoreApplication::translate("Core", "Game process started (PID %1)")
                     .arg(processId > 0 ? QString::number(processId)
                                        : QCoreApplication::translate("Core", "n/a")));
+    }
+    if (!m_shellGame && processId <= 0) {
+        m_shellDiscovery.noIdentity(discoveryToken);
+        notifyUntracked(QStringLiteral("no_process_identity"));
+        return;
     }
     emit runningGameChanged();
     (processId > 0 || m_shellGame) ? m_timer->start() : m_timer->stop();
@@ -601,15 +606,27 @@ bool LaunchController::hasLaunchLog(const QString& gameId) const
     return !path.isEmpty() && QFileInfo::exists(path) && QFileInfo(path).size() > 0;
 }
 
-void LaunchController::notifyUntracked()
+void LaunchController::notifyUntracked(const QString& reason)
 {
     m_timer->stop();
+    const QString shell = m_shellGame ? m_shellGame->shellStatusSummary()
+                                      : QStringLiteral("shell_status=unavailable");
+    logLine(QStringLiteral("Game tracking uncertainty: reason=%1 elapsed_ms=%2 %3")
+                .arg(reason).arg(m_shellClock.isValid() ? m_shellClock.elapsed() : -1).arg(shell));
+    if (m_shellGame)
+        logLine(QStringLiteral("Windows game tracking: %1").arg(m_shellGame->diagnosticSummary()));
     const QString message = QCoreApplication::translate(
         "Core", "Could not track the game process. It may still be running.");
     logLine(message);
     emit runningGameChanged();
     if (m_hooks.notice)
         m_hooks.notice(message);
+}
+
+bool LaunchController::canRetryGameTracking() const
+{
+    return gameRunning() && m_shellGame && m_shellGame->canProbeAgain()
+           && m_shellDiscovery.canRetry(true);
 }
 
 QString LaunchController::untrackedToken() const
@@ -622,6 +639,11 @@ void LaunchController::retryGameTracking()
 {
     if (!gameUntracked())
         return;
+    if (!canRetryGameTracking()) {
+        if (m_hooks.notice)
+            m_hooks.notice(QCoreApplication::translate("Core", "Could not track the game process. It may still be running."));
+        return;
+    }
     if (m_shellDiscovery.retry(m_shellClock.elapsed()) != ShellDiscoveryState::Action::Probe)
         return;
     emit runningGameChanged();
@@ -692,7 +714,13 @@ void LaunchController::pollRunningGame()
         int exitCode = -1;
         if (!ProcessTracker::isProcessRunning(m_processId, &exitCode)) {
             if (exitCode == -1) {
-                notifyUntracked();
+                const qint64 lostPid = m_processId;
+                if (m_shellDiscovery.lost(m_shellDiscovery.generation(), lostPid) == Action::Untracked) {
+                    ProcessTracker::release(lostPid);
+                    m_processId = 0;
+                    m_shellGameAdopted = false;
+                    notifyUntracked(QStringLiteral("adopted_process_status_unavailable"));
+                }
                 return;
             }
             m_shellDiscovery.exited(m_shellDiscovery.generation(), m_processId);
@@ -821,6 +849,8 @@ void LaunchController::setGameSelectedLaunchOption(const QString& gameId, const 
 
 void LaunchController::launchGame(const QString& gameId, const QString& optionId)
 {
+    if (gameUntracked())
+        return;
     const LibraryGame* game = m_library->gameById(gameId);
     if (!game || game->installPath.isEmpty()) {
         if (m_hooks.notice)
@@ -1227,6 +1257,10 @@ void LaunchController::stopRunningGame()
     if (!gameRunning())
         return;
     arachnel::logBreadcrumb(QStringLiteral("stop"), m_gameId);
+    if (gameUntracked() && !canRetryGameTracking()) {
+        retryGameTracking();
+        return;
+    }
     if (m_shellGame) {
         const auto action = m_shellDiscovery.requestStop(m_shellClock.elapsed());
         if (action == ShellDiscoveryState::Action::Terminate) {

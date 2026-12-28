@@ -308,37 +308,102 @@ ShellGameLaunch::~ShellGameLaunch()
 #endif
 }
 
+QString ShellGameLaunch::shellStatusSummary() const
+{
+#if defined(Q_OS_WIN)
+    if (!m_shellHandle)
+        return QStringLiteral("shell_status=unavailable");
+    HANDLE shell = reinterpret_cast<HANDLE>(m_shellHandle);
+    const DWORD wait = WaitForSingleObject(shell, 0);
+    if (wait == WAIT_TIMEOUT)
+        return QStringLiteral("shell_status=running");
+    if (wait == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        if (GetExitCodeProcess(shell, &code))
+            return QStringLiteral("shell_status=exited shell_exit=%1").arg(code);
+    }
+    return QStringLiteral("shell_status=unavailable winerr=%1").arg(GetLastError());
+#else
+    return QStringLiteral("shell_status=unavailable");
+#endif
+}
+
+QString ShellGameLaunch::diagnosticSummary() const
+{
+    return QStringLiteral("shell_pid=%1 shell_handle=%2 shell_created=%3 probes=%4 "
+                          "children=%5 unreadable=%6 path_matches=%7 eligible=%8 reason=%9 winerr=%10 "
+                          "seen_children=%11 seen_path_matches=%12 seen_eligible=%13")
+        .arg(m_shellPid).arg(m_shellHandle != 0).arg(m_shellCreated != 0).arg(m_probeCount)
+        .arg(m_lastChildren).arg(m_lastUnreadable).arg(m_lastPathMatches).arg(m_lastEligible)
+        .arg(m_lastReason).arg(m_lastError).arg(m_seenChildren).arg(m_seenPathMatches)
+        .arg(m_seenEligible);
+}
+
 qint64 ShellGameLaunch::tryAdoptGame()
 {
 #if defined(Q_OS_WIN)
-    if (m_ambiguous || !m_shellHandle || m_shellPid <= 0 || !m_shellCreated)
+    ++m_probeCount;
+    m_lastChildren = m_lastUnreadable = m_lastPathMatches = m_lastEligible = 0;
+    m_lastError = 0;
+    if (m_ambiguous || !m_shellHandle || m_shellPid <= 0 || !m_shellCreated) {
+        m_lastReason = m_ambiguous ? QStringLiteral("ambiguous") : QStringLiteral("shell_identity_missing");
         return -1;
+    }
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE)
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        m_lastError = GetLastError();
+        m_lastReason = QStringLiteral("snapshot_failed");
         return -1;
+    }
     QVector<ShellGameCandidate> candidates;
+    const ShellGameMatch match(m_shellPid, m_shellCreated, m_program);
     bool incomplete = false;
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
-    if (Process32FirstW(snapshot, &entry)) {
+    if (!Process32FirstW(snapshot, &entry)) {
+        m_lastError = GetLastError();
+        m_lastReason = QStringLiteral("enumeration_failed");
+        CloseHandle(snapshot);
+        return 0;
+    }
+    {
         do {
             if (entry.th32ParentProcessID != DWORD(m_shellPid))
                 continue;
+            ++m_lastChildren;
+            ++m_seenChildren;
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE,
                                          entry.th32ProcessID);
             if (!process) {
+                ++m_lastUnreadable;
+                m_lastError = GetLastError();
+                m_lastReason = QStringLiteral("child_open_failed");
                 incomplete = true;
                 continue;
             }
             wchar_t path[MAX_PATH * 4] = {};
             DWORD length = MAX_PATH * 4;
             FILETIME created{}, exited{}, kernel{}, user{};
-            if (QueryFullProcessImageNameW(process, 0, path, &length)
-                && GetProcessTimes(process, &created, &exited, &kernel, &user)) {
-                candidates.append({qint64(entry.th32ProcessID), qint64(entry.th32ParentProcessID),
+            const bool imageOk = QueryFullProcessImageNameW(process, 0, path, &length);
+            const bool timesOk = imageOk && GetProcessTimes(process, &created, &exited, &kernel, &user);
+            if (imageOk && timesOk) {
+                ShellGameCandidate candidate{qint64(entry.th32ProcessID), qint64(entry.th32ParentProcessID),
                     (quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime,
-                    QString::fromWCharArray(path, int(length))});
+                    QString::fromWCharArray(path, int(length))};
+                if (match.matchesPath(candidate.path)) {
+                    ++m_lastPathMatches;
+                    ++m_seenPathMatches;
+                }
+                if (match.uniqueChild({candidate}) > 0) {
+                    ++m_lastEligible;
+                    ++m_seenEligible;
+                }
+                candidates.append(candidate);
             } else {
+                ++m_lastUnreadable;
+                m_lastError = GetLastError();
+                m_lastReason = imageOk ? QStringLiteral("child_time_query_failed")
+                                       : QStringLiteral("child_image_query_failed");
                 incomplete = true;
             }
             CloseHandle(process);
@@ -347,27 +412,37 @@ qint64 ShellGameLaunch::tryAdoptGame()
     CloseHandle(snapshot);
     if (incomplete)
         return -1;
-    const qint64 pid = ShellGameMatch(m_shellPid, m_shellCreated, m_program).uniqueChild(candidates);
+    const qint64 pid = match.uniqueChild(candidates);
     if (pid < 0) {
         m_ambiguous = true;
+        m_lastReason = QStringLiteral("ambiguous");
         return -1;
     }
-    if (!pid)
+    if (!pid) {
+        m_lastReason = QStringLiteral("no_match");
         return 0;
+    }
     // Revalidate after opening to avoid adopting a recycled PID.
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, DWORD(pid));
-    if (!process)
+    if (!process) {
+        m_lastError = GetLastError();
+        m_lastReason = QStringLiteral("reopen_failed");
         return 0;
+    }
     FILETIME created{}, exited{}, kernel{}, user{};
     const auto candidate = std::find_if(candidates.cbegin(), candidates.cend(),
                                         [pid](const auto& c) { return c.pid == pid; });
     if (candidate == candidates.cend() || !GetProcessTimes(process, &created, &exited, &kernel, &user)
         || ((quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime) != candidate->created) {
+        m_lastReason = QStringLiteral("identity_recheck_failed");
         CloseHandle(process);
         return 0;
     }
-    if (!adoptWindowsProcess(process, nullptr))
+    if (!adoptWindowsProcess(process, nullptr)) {
+        m_lastReason = QStringLiteral("adoption_failed");
         return 0;
+    }
+    m_lastReason = QStringLiteral("adopted");
     return pid;
 #else
     return 0;

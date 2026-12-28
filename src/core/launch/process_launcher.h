@@ -28,6 +28,11 @@ public:
     ShellGameLaunch(quintptr shellHandle, qint64 shellPid, quint64 shellCreated, const QString& program);
     ~ShellGameLaunch();
     qint64 tryAdoptGame();
+    QString diagnosticSummary() const;
+    QString shellStatusSummary() const;
+    bool canProbeAgain() const {
+        return !m_ambiguous && m_shellHandle && m_shellPid > 0 && m_shellCreated;
+    }
 
 private:
     quintptr m_shellHandle;
@@ -35,6 +40,16 @@ private:
     quint64 m_shellCreated;
     QString m_program;
     bool m_ambiguous = false;
+    int m_probeCount = 0;
+    int m_lastChildren = 0;
+    int m_lastUnreadable = 0;
+    int m_lastPathMatches = 0;
+    int m_lastEligible = 0;
+    int m_seenChildren = 0;
+    int m_seenPathMatches = 0;
+    int m_seenEligible = 0;
+    quint32 m_lastError = 0;
+    QString m_lastReason = QStringLiteral("not_probed");
 };
 
 } // namespace arachnel::core

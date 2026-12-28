@@ -149,3 +149,14 @@ arachnel_add_test(test_proton_wined3d
 )
 
 arachnel_add_test(test_proton_requirement)
+
+if(WIN32)
+    add_executable(test_shell_game_fixture test_shell_game_fixture.cpp)
+    arachnel_add_test(test_shell_game_win
+        ${_core}/launch/process_launcher.cpp
+        ${_core}/launch/process_tracker.cpp
+    )
+    target_include_directories(test_shell_game_win PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    target_link_libraries(test_shell_game_win PRIVATE shell32)
+    add_dependencies(test_shell_game_win test_shell_game_fixture)
+endif()

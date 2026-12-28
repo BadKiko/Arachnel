@@ -252,6 +252,7 @@ Item {
                                     text: qsTr("Play")
                                     mdState.type: MD.Enum.BtFilled
                                     enabled: !!(page.heroGameId)
+                                             && !Core.gameUntracked
                                              && Core.isEntryPlayable(page.heroGameId)
                                              && !(Core.runtimeSetupInProgress
                                                   && Core.runtimeSetupGameId === page.heroGameId)
@@ -259,7 +260,8 @@ Item {
                                 }
 
                                 MD.Button {
-                                    visible: page.showRunningHero
+                                    objectName: "heroTrackingAction"
+                                    visible: page.showRunningHero && (!Core.gameUntracked || Core.canRetryGameTracking)
                                     text: Core.gameUntracked ? qsTr("Retry tracking") : qsTr("Stop")
                                     mdState.type: MD.Enum.BtFilled
                                     mdState.backgroundColor: MD.Token.color.error

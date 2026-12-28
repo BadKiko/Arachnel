@@ -399,8 +399,9 @@ Item {
                             spacing: MD.Token.spacing.small
 
                             MD.Button {
-                                visible: page.playable
-                                enabled: !page.runtimeSetupActive
+                                objectName: "gameLaunchAction"
+                                visible: page.playable && !(page.isRunning && Core.gameUntracked && !Core.canRetryGameTracking)
+                                enabled: !page.runtimeSetupActive && !(Core.gameUntracked && !page.isRunning)
                                 text: {
                                     if (page.isRunning)
                                         return Core.gameUntracked ? qsTr("Retry tracking") : qsTr("Stop")

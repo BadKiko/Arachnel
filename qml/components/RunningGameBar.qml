@@ -59,78 +59,91 @@ MD.Pane {
     backgroundColor: MD.Token.color.primary_container
     clip: true
 
-    contentItem: RowLayout {
+    contentItem: GridLayout {
         id: content
-        spacing: MD.Token.spacing.small
+        columns: root.width < 560 ? 1 : 2
+        columnSpacing: MD.Token.spacing.small
+        rowSpacing: MD.Token.spacing.small
 
-        MD.CircularIndicator {
-            Layout.preferredWidth: 14
-            Layout.preferredHeight: 14
-            Layout.alignment: Qt.AlignVCenter
-            indeterminate: true
-            visible: !Core.gameUntracked
-            running: root.visible && visible
-            strokeWidth: 2.5
-        }
-
-        GamePoster {
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 54
-            Layout.alignment: Qt.AlignVCenter
-            source: root.coverUrl
-            seed: root.title
-            fallbackText: root.title.charAt(0)
-            cornerRadius: MD.Token.shape.corner.medium
-        }
-
-        ColumnLayout {
+        RowLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
-            spacing: 0
+            spacing: MD.Token.spacing.small
 
-            MD.Label {
+            MD.CircularIndicator {
+                Layout.preferredWidth: 14
+                Layout.preferredHeight: 14
+                Layout.alignment: Qt.AlignVCenter
+                indeterminate: true
+                visible: !Core.gameUntracked
+                running: root.visible && visible
+                strokeWidth: 2.5
+            }
+
+            GamePoster {
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 54
+                Layout.alignment: Qt.AlignVCenter
+                source: root.coverUrl
+                seed: root.title
+                fallbackText: root.title.charAt(0)
+                cornerRadius: MD.Token.shape.corner.medium
+            }
+
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: Core.gameUntracked ? qsTr("Game status unknown") : qsTr("Playing now")
-                color: MD.Token.color.on_primary_container
-                typescale: MD.Token.typescale.label_medium
-                elide: Text.ElideRight
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 0
+                MD.Label {
+                    Layout.fillWidth: true
+                    text: Core.gameUntracked ? qsTr("Game status unknown") : qsTr("Playing now")
+                    color: MD.Token.color.on_primary_container
+                    typescale: MD.Token.typescale.label_medium
+                    elide: Text.ElideRight
+                }
+                MD.Label {
+                    Layout.fillWidth: true
+                    text: root.title
+                    color: MD.Token.color.on_primary_container
+                    typescale: MD.Token.typescale.title_small
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
             }
+        }
 
-            MD.Label {
-                Layout.fillWidth: true
-                text: root.title
-                color: MD.Token.color.on_primary_container
-                typescale: MD.Token.typescale.title_small
-                elide: Text.ElideRight
-                maximumLineCount: 1
-            }
-        }
+        Flow {
+            Layout.fillWidth: content.columns === 1
+            Layout.alignment: Qt.AlignVCenter
+            spacing: MD.Token.spacing.small
 
-        MD.Button {
-            Layout.alignment: Qt.AlignVCenter
-            visible: Core.gameUntracked
-            text: qsTr("Retry tracking")
-            mdState.type: MD.Enum.BtFilledTonal
-            onClicked: Core.retryGameTracking()
-        }
-        MD.Button {
-            Layout.alignment: Qt.AlignVCenter
-            visible: Core.gameUntracked
-            objectName: "dismissButton"
-            text: qsTr("Dismiss from panel")
-            mdState.type: MD.Enum.BtText
-            onClicked: {
-                dismissDialog.token = Core.untrackedGameToken
-                dismissDialog.open()
+            MD.Button {
+                objectName: "retryButton"
+                visible: Core.gameUntracked && Core.canRetryGameTracking
+                text: qsTr("Retry tracking")
+                mdState.type: MD.Enum.BtFilledTonal
+                onClicked: Core.retryGameTracking()
             }
-        }
-        MD.Button {
-            Layout.alignment: Qt.AlignVCenter
-            text: qsTr("Stop")
-            mdState.type: MD.Enum.BtFilled
-            mdState.backgroundColor: MD.Token.color.error
-            mdState.textColor: MD.Token.color.on_error
-            onClicked: Core.stopRunningGame()
+            MD.Button {
+                visible: Core.gameUntracked
+                objectName: "dismissButton"
+                text: root.width < 360 ? qsTr("Dismiss") : qsTr("Dismiss from panel")
+                Accessible.name: qsTr("Dismiss from panel")
+                mdState.type: MD.Enum.BtText
+                onClicked: {
+                    dismissDialog.token = Core.untrackedGameToken
+                    dismissDialog.open()
+                }
+            }
+            MD.Button {
+                objectName: "stopButton"
+                visible: !Core.gameUntracked || Core.canRetryGameTracking
+                text: qsTr("Stop")
+                mdState.type: MD.Enum.BtFilled
+                mdState.backgroundColor: MD.Token.color.error
+                mdState.textColor: MD.Token.color.on_error
+                onClicked: Core.stopRunningGame()
+            }
         }
     }
 }
