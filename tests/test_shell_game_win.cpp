@@ -38,6 +38,9 @@ void WindowsRealLaunch::normalExitAndRepeat()
             if (!adopted) QTest::qWait(50);
         }
         QVERIFY2(adopted > 0, qPrintable(shell->diagnosticSummary()));
+        const QString shellStatus = shell->shellStatusSummary();
+        QVERIFY(!shellStatus.contains(helper, Qt::CaseInsensitive));
+        QVERIFY(shellStatus.startsWith(QStringLiteral("shell_status=")));
         const QString diagnostics = shell->diagnosticSummary();
         qInfo().noquote() << "Tracking diagnostic:" << diagnostics;
         QVERIFY(diagnostics.contains(QStringLiteral("reason=adopted")));
@@ -58,6 +61,7 @@ void WindowsRealLaunch::normalExitAndRepeat()
         }
         QVERIFY(!running);
         QCOMPARE(exitCode, 23);
+        QTRY_VERIFY_WITH_TIMEOUT(shell->shellStatusSummary().startsWith(QStringLiteral("shell_status=exited")), 2000);
         qInfo("Fixture identified and exited normally (iteration %d)", attempt + 1);
     }
 }
@@ -66,6 +70,7 @@ void WindowsRealLaunch::missingShellIdentity()
     const QString privatePath = QStringLiteral("C:/private/fixture.exe");
     ShellGameLaunch launch(0, 0, 0, privatePath);
     QCOMPARE(launch.tryAdoptGame(), qint64(-1));
+    QCOMPARE(launch.shellStatusSummary(), QStringLiteral("shell_status=unavailable"));
     const QString diagnostics = launch.diagnosticSummary();
     QVERIFY(diagnostics.contains(QStringLiteral("shell_pid=0")));
     QVERIFY(diagnostics.contains(QStringLiteral("reason=shell_identity_missing")));

@@ -15,6 +15,7 @@ private slots:
     void errorsAndStaleEvents();
     void candidateIdentity();
     void dismissAndRetry();
+    void lostIdentityAndNoPid();
 };
 
 void ShellGameTest::delayedGameAndExit()
@@ -118,6 +119,33 @@ void ShellGameTest::dismissAndRetry()
     const auto newest = state.begin(13000);
     QCOMPARE(state.result(newest, 456, false), Action::Adopt);
     QVERIFY(!state.dismiss(next));
+    QCOMPARE(state.phase(), Phase::Tracked);
+}
+
+void ShellGameTest::lostIdentityAndNoPid()
+{
+    ShellDiscoveryState state;
+    const auto first = state.begin(0);
+    QCOMPARE(state.result(first, 77, false), Action::Adopt);
+    QCOMPARE(state.lost(first, 78), Action::None);
+    QCOMPARE(state.lost(first, 77), Action::Untracked);
+    QCOMPARE(state.phase(), Phase::Untracked);
+    QCOMPARE(state.pid(), 0);
+    QVERIFY(state.identityLost());
+    QCOMPARE(state.retry(1), Action::None);
+    QCOMPARE(state.requestStop(1), Action::None);
+    QVERIFY(!state.dismiss(first));
+    const auto lost = state.generation();
+    QCOMPARE(state.exited(first, 77), Action::None);
+    QVERIFY(state.dismiss(lost));
+    const auto next = state.begin(10);
+    QCOMPARE(state.noIdentity(first), Action::None);
+    QCOMPARE(state.noIdentity(next), Action::Untracked);
+    QVERIFY(!state.dismiss(lost));
+    QVERIFY(state.dismiss(next));
+    const auto newest = state.begin(20);
+    QCOMPARE(state.result(newest, 88, false), Action::Adopt);
+    QCOMPARE(state.lost(first, 77), Action::None);
     QCOMPARE(state.phase(), Phase::Tracked);
 }
 

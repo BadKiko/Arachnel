@@ -16,6 +16,7 @@ public:
         m_phase = Phase::Searching;
         m_deadline = now + WindowMs;
         m_stopRequested = false;
+        m_identityLost = false;
         m_pid = 0;
         return m_generation;
     }
@@ -41,7 +42,25 @@ public:
         m_phase = Phase::Tracked;
         return m_stopRequested ? Action::Terminate : Action::Adopt;
     }
+    Action lost(quint64 token, qint64 pid) {
+        if (token != m_generation || m_phase != Phase::Tracked || pid != m_pid)
+            return Action::None;
+        ++m_generation;
+        m_phase = Phase::Untracked;
+        m_pid = 0;
+        m_stopRequested = false;
+        m_identityLost = true;
+        return Action::Untracked;
+    }
+    Action noIdentity(quint64 token) {
+        if (token != m_generation || m_phase != Phase::Searching)
+            return Action::None;
+        m_phase = Phase::Untracked;
+        return Action::Untracked;
+    }
     Action requestStop(qint64 now) {
+        if (m_identityLost)
+            return Action::None;
         m_stopRequested = true;
         if (m_phase == Phase::Tracked)
             return Action::Terminate;
@@ -53,7 +72,7 @@ public:
         return m_phase == Phase::Searching ? Action::Probe : Action::None;
     }
     Action retry(qint64 now) {
-        if (m_phase != Phase::Untracked)
+        if (m_phase != Phase::Untracked || m_identityLost)
             return Action::None;
         ++m_generation;
         m_deadline = now + WindowMs;
@@ -78,12 +97,14 @@ public:
     Phase phase() const { return m_phase; }
     quint64 generation() const { return m_generation; }
     qint64 pid() const { return m_pid; }
+    bool identityLost() const { return m_identityLost; }
 private:
     Phase m_phase = Phase::Idle;
     quint64 m_generation = 0;
     qint64 m_deadline = 0;
     qint64 m_pid = 0;
     bool m_stopRequested = false;
+    bool m_identityLost = false;
 };
 
 } // namespace arachnel::core

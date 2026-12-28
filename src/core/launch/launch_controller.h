@@ -37,7 +37,7 @@ public:
                      ProtonManager* protons, SteamlessService* steamless, Hooks hooks,
                      QObject* parent = nullptr);
     bool gameRunning() const { return !m_gameId.isEmpty(); }
-    bool gameUntracked() const { return gameRunning() && m_shellGame && !m_shellGameAdopted
+    bool gameUntracked() const { return gameRunning()
         && m_shellDiscovery.phase() == ShellDiscoveryState::Phase::Untracked; }
     QString untrackedToken() const;
     QString runningGameId() const { return m_gameId; }
@@ -73,7 +73,7 @@ private:
     void clearRunning(bool allowOnlineFixFallback, bool suppressQuickExitLog = false,
                      int exitCode = -1);
     void pollRunningGame();
-    void notifyUntracked();
+    void notifyUntracked(const QString& reason = QStringLiteral("discovery"));
     void stopShellGame();
     void handleOnlineFixLaunchFailure(const QString& gameId, const QString& reason);
     void terminateTrackedLaunch();

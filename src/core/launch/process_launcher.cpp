@@ -308,6 +308,26 @@ ShellGameLaunch::~ShellGameLaunch()
 #endif
 }
 
+QString ShellGameLaunch::shellStatusSummary() const
+{
+#if defined(Q_OS_WIN)
+    if (!m_shellHandle)
+        return QStringLiteral("shell_status=unavailable");
+    HANDLE shell = reinterpret_cast<HANDLE>(m_shellHandle);
+    const DWORD wait = WaitForSingleObject(shell, 0);
+    if (wait == WAIT_TIMEOUT)
+        return QStringLiteral("shell_status=running");
+    if (wait == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        if (GetExitCodeProcess(shell, &code))
+            return QStringLiteral("shell_status=exited shell_exit=%1").arg(code);
+    }
+    return QStringLiteral("shell_status=unavailable winerr=%1").arg(GetLastError());
+#else
+    return QStringLiteral("shell_status=unavailable");
+#endif
+}
+
 QString ShellGameLaunch::diagnosticSummary() const
 {
     return QStringLiteral("shell_pid=%1 shell_handle=%2 shell_created=%3 probes=%4 "

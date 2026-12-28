@@ -29,6 +29,7 @@ public:
     ~ShellGameLaunch();
     qint64 tryAdoptGame();
     QString diagnosticSummary() const;
+    QString shellStatusSummary() const;
 
 private:
     quintptr m_shellHandle;
