@@ -362,6 +362,11 @@ for soname in libxcb-xinput.so.0 libxcb-icccm.so.4 libxcb-keysyms.so.1 libOpenGL
   fi
 done
 
+# Keep optional XCB utilities outside the ordinary loader path. Arachnel
+# loads them only when their host equivalents are missing; core XCB stays on
+# the host, and launched games do not inherit an extra library search path.
+bash "${ROOT}/scripts/ci/deploy-xcb-fallback.sh" "${APPDIR}"
+
 # Distro FFmpeg builds can need these libraries; Qt SDK builds may not.
 media_deps="$(LD_LIBRARY_PATH="${APPDIR}/usr/lib:${QT_LIB_DIR}" ldd "${APPDIR}/usr/plugins/multimedia/libffmpegmediaplugin.so")"
 for soname in libxml2.so.2 libgsm.so.1; do

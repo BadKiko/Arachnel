@@ -131,6 +131,11 @@ arachnel_add_test(test_manual_install_executable
 
 arachnel_add_test(test_shell_game_match)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME test_xcb_fallback_loader
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/test_xcb_fallback_loader.sh" "${CMAKE_CXX_COMPILER}")
+endif()
+
 arachnel_add_test(test_heal_windows_install_layout ${_core}/util/file_utils.cpp)
 
 arachnel_add_test(test_heal_unity_atomic ${_core}/util/file_utils.cpp)

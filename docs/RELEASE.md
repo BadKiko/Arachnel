@@ -20,7 +20,22 @@ The release notes body lists commits since the previous `v*` tag.
 
 The Linux AppImage uses the host's OpenGL, X11 and XCB runtime libraries.
 On Ubuntu, the xcb platform plugin needs `libxcb-cursor0` in addition to the
-desktop's core X11, XCB and GLVND dispatch libraries.
+desktop's core X11, XCB and GLVND dispatch libraries. AppImages built with the
+Ubuntu amd64 XCB utility packages include an isolated fallback for missing
+cursor, image, render-util and util libraries. Host libraries take precedence;
+the fallback does not change library search paths inherited by launched games.
+The host must still supply core X11, XCB and GL libraries. The fallback's libc
+requirements come from the build host; an Ubuntu 24.04 build requires glibc
+2.38 for its cursor library, so it is not a substitute for a compatible host
+library on older systems.
+
+For a private QA build without the installed `libxcb-cursor0:amd64` package,
+the packager also accepts `ARACHNEL_XCB_CURSOR_DEB` and
+`ARACHNEL_XCB_CURSOR_DEB_SHA256`. Obtain the amd64 Ubuntu package without
+installing it and verify its SHA256 against authenticated apt metadata first.
+The image, render-util and util packages must be installed on the build host.
+Without these package sources the optional fallback is omitted with a warning;
+the existing host-library requirement remains in force.
 
 ## Versioning
 

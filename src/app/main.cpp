@@ -27,6 +27,7 @@
 #include "deep_link.h"
 #include "settings_identity.h"
 #include "snap_layouts_filter.h"
+#include "xcb_fallback.h"
 
 #ifndef QT_QML_MATERIAL_IMPORT_PATH
 #define QT_QML_MATERIAL_IMPORT_PATH ""
@@ -100,6 +101,9 @@ void logCloseStep(const char* step, QElapsedTimer& timer)
 
 int main(int argc, char* argv[])
 {
+#if defined(__linux__)
+    arachnel::preparePackagedXcbFallback();
+#endif
 #if !defined(Q_OS_WIN)
     QApplication app(argc, argv);
 #else

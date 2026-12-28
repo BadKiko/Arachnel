@@ -1,2 +1,4 @@
 scripts/ci/package-appimage.sh text eol=lf
+scripts/ci/deploy-xcb-fallback.sh text eol=lf
+tests/test_xcb_fallback_loader.sh text eol=lf
 tests/test_remux_package_args.sh text eol=lf
