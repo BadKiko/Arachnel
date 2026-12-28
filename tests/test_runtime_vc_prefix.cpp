@@ -1,5 +1,6 @@
 #include "runtime_vc_prefix_probe.h"
 #include "runtime_manifest_probe.h"
+#include "runtime_depot_catalog.h"
 
 #include <QDir>
 #include <QFile>
@@ -7,6 +8,17 @@
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
+
+#if defined(Q_OS_UNIX)
+#include <sys/stat.h>
+#endif
+
+// Test target links only this file and runtime_manifest_probe.cpp. Avoid the
+// production label resolver, which can inspect the host Steam installation.
+QString arachnel::core::RuntimeDepotCatalog::labelForDepotId(const QString& depotId)
+{
+    return depotId;
+}
 
 using namespace arachnel::core;
 
@@ -58,6 +70,12 @@ private slots:
     void wrongDirectoryOrMachine();
     void prefixesAreIndependent();
     void manifestUsesUnifiedDepot();
+    void x86WithoutX64();
+    void caseAmbiguousFile();
+    void caseAmbiguousDirectory();
+    void registryChunkBoundary();
+    void specialRegistryFile();
+    void specialCrtFile();
 };
 
 void RuntimeVcPrefixTest::staleKeyAndBothArchitectures()
@@ -116,6 +134,88 @@ void RuntimeVcPrefixTest::manifestUsesUnifiedDepot()
     const auto both = depotsFromManifestNeeds(needs);
     QCOMPARE(both.size(), 1);
     QCOMPARE(both.first().depotId, QStringLiteral("228986"));
+}
+
+void RuntimeVcPrefixTest::x86WithoutX64()
+{
+    QTemporaryDir prefix;
+    QVERIFY(prefix.isValid());
+    QVERIFY(writeFile(prefix.filePath(QStringLiteral("system.reg")), registrations()));
+    QVERIFY(writeArch(prefix.path(), false, 0x014c));
+    QVERIFY(!vc_prefix_probe::modernVcSatisfied(prefix.path()));
+}
+
+void RuntimeVcPrefixTest::caseAmbiguousFile()
+{
+    QTemporaryDir prefix;
+    QVERIFY(prefix.isValid());
+    QVERIFY(writeFile(prefix.filePath(QStringLiteral("system.reg")), registrations()));
+    QVERIFY(writeArch(prefix.path(), true, 0x8664));
+    QVERIFY(writeArch(prefix.path(), false, 0x014c));
+    const QString other = prefix.filePath(QStringLiteral("drive_c/windows/system32/VCRUNTIME140.DLL"));
+    if (QFileInfo::exists(other))
+        QSKIP("Case-insensitive filesystem");
+    QVERIFY(writeFile(other, fakePe(0x8664)));
+    QVERIFY(!vc_prefix_probe::modernVcSatisfied(prefix.path()));
+}
+
+void RuntimeVcPrefixTest::caseAmbiguousDirectory()
+{
+    QTemporaryDir prefix;
+    QVERIFY(prefix.isValid());
+    QVERIFY(writeFile(prefix.filePath(QStringLiteral("system.reg")), registrations()));
+    QVERIFY(writeArch(prefix.path(), true, 0x8664));
+    QVERIFY(writeArch(prefix.path(), false, 0x014c));
+    const QString other = prefix.filePath(QStringLiteral("drive_c/Windows"));
+    if (QFileInfo::exists(other))
+        QSKIP("Case-insensitive filesystem");
+    QVERIFY(QDir().mkpath(other));
+    QVERIFY(!vc_prefix_probe::modernVcSatisfied(prefix.path()));
+}
+
+void RuntimeVcPrefixTest::registryChunkBoundary()
+{
+    QTemporaryDir prefix;
+    QVERIFY(prefix.isValid());
+    QVERIFY(writeArch(prefix.path(), true, 0x8664));
+    QVERIFY(writeArch(prefix.path(), false, 0x014c));
+    // The first registration straddles the 8192-byte read boundary.
+    QVERIFY(writeFile(prefix.filePath(QStringLiteral("system.reg")),
+                      QByteArray(8190, 'x') + registrations()));
+    QVERIFY(vc_prefix_probe::modernVcSatisfied(prefix.path()));
+}
+
+void RuntimeVcPrefixTest::specialRegistryFile()
+{
+#if defined(Q_OS_UNIX)
+    QTemporaryDir prefix;
+    QVERIFY(prefix.isValid());
+    QVERIFY(writeArch(prefix.path(), true, 0x8664));
+    QVERIFY(writeArch(prefix.path(), false, 0x014c));
+    const QByteArray path = QFile::encodeName(prefix.filePath(QStringLiteral("system.reg")));
+    QCOMPARE(::mkfifo(path.constData(), 0600), 0);
+    QVERIFY(!vc_prefix_probe::modernVcSatisfied(prefix.path()));
+#else
+    QSKIP("POSIX special file fixture");
+#endif
+}
+
+void RuntimeVcPrefixTest::specialCrtFile()
+{
+#if defined(Q_OS_UNIX)
+    QTemporaryDir prefix;
+    QVERIFY(prefix.isValid());
+    QVERIFY(writeFile(prefix.filePath(QStringLiteral("system.reg")), registrations()));
+    QVERIFY(writeArch(prefix.path(), true, 0x8664));
+    QVERIFY(writeArch(prefix.path(), false, 0x014c));
+    const QString file = prefix.filePath(QStringLiteral("drive_c/windows/system32/vcruntime140.dll"));
+    QVERIFY(QFile::remove(file));
+    const QByteArray path = QFile::encodeName(file);
+    QCOMPARE(::mkfifo(path.constData(), 0600), 0);
+    QVERIFY(!vc_prefix_probe::modernVcSatisfied(prefix.path()));
+#else
+    QSKIP("POSIX special file fixture");
+#endif
 }
 
 QTEST_GUILESS_MAIN(RuntimeVcPrefixTest)

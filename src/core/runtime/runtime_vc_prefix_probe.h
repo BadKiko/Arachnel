@@ -2,38 +2,133 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
-#include <QStringList>
 #include <QtEndian>
+
+#if defined(Q_OS_UNIX)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace arachnel::core {
 namespace vc_prefix_probe {
 
-// Wine prefixes live on case-sensitive filesystems. Refuse ambiguous variants
-// rather than searching another architecture or an application's private DLLs.
-inline QString uniqueChild(const QString& parent, const QString& name, bool directory)
-{
-    const QDir dir(parent);
-    const auto flags = QDir::NoDotAndDotDot | QDir::Hidden | QDir::System
-                       | (directory ? QDir::Dirs : QDir::Files);
-    QString found;
-    for (const QFileInfo& entry : dir.entryInfoList(flags)) {
-        if (entry.fileName().compare(name, Qt::CaseInsensitive) != 0)
-            continue;
-        if (!found.isEmpty())
-            return {};
-        found = entry.absoluteFilePath();
+struct Entry {
+    QString path;
+    bool ambiguous = false;
+    bool expectedType = false;
+
+    void consider(const QFileInfo& info, bool directory)
+    {
+        if (!path.isEmpty()) {
+            ambiguous = true;
+        } else {
+            path = info.absoluteFilePath();
+            expectedType = directory ? info.isDir() : info.isFile();
+        }
     }
-    return found;
+    QString uniquePath() const { return ambiguous || !expectedType ? QString() : path; }
+};
+
+inline bool openRegularFile(QFile& file, const QString& path)
+{
+    if (path.isEmpty() || !QFileInfo(path).isFile())
+        return false;
+    file.setFileName(path);
+#if defined(Q_OS_UNIX)
+    // Nonblocking open and fstat prevent a swapped FIFO or device from being read.
+    const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    struct stat status {};
+    if (::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode)) {
+        ::close(fd);
+        return false;
+    }
+    if (!file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        ::close(fd);
+        return false;
+    }
+    return true;
+#else
+    return file.open(QIODevice::ReadOnly);
+#endif
 }
 
-inline bool realCrtDll(const QString& directory, const QString& name, quint16 machine)
+inline QString windowsDirectory(const QString& prefix)
 {
-    const QString path = uniqueChild(directory, name, false);
-    QFile file(path);
-    if (path.isEmpty() || QFileInfo(path).size() < 40 * 1024 || !file.open(QIODevice::ReadOnly))
+    Entry windows;
+    QDirIterator it(QDir(prefix).filePath(QStringLiteral("drive_c")),
+                    QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        if (info.fileName().compare(QStringLiteral("windows"), Qt::CaseInsensitive) == 0)
+            windows.consider(info, true);
+    }
+    return windows.uniquePath();
+}
+
+struct SystemDirectories {
+    Entry x64;
+    Entry x86;
+};
+
+inline SystemDirectories systemDirectories(const QString& windows)
+{
+    SystemDirectories result;
+    if (windows.isEmpty())
+        return result;
+    QDirIterator it(windows, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        if (info.fileName().compare(QStringLiteral("system32"), Qt::CaseInsensitive) == 0)
+            result.x64.consider(info, true);
+        else if (info.fileName().compare(QStringLiteral("syswow64"), Qt::CaseInsensitive) == 0)
+            result.x86.consider(info, true);
+    }
+    return result;
+}
+
+struct CrtFiles {
+    Entry runtime;
+    Entry cpp;
+    Entry runtimeExtended;
+    Entry cppExtended;
+};
+
+inline CrtFiles crtFiles(const QString& directory)
+{
+    CrtFiles result;
+    if (directory.isEmpty())
+        return result;
+    QDirIterator it(directory, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo info = it.fileInfo();
+        const QString name = info.fileName();
+        if (name.compare(QStringLiteral("vcruntime140.dll"), Qt::CaseInsensitive) == 0)
+            result.runtime.consider(info, false);
+        else if (name.compare(QStringLiteral("msvcp140.dll"), Qt::CaseInsensitive) == 0)
+            result.cpp.consider(info, false);
+        else if (name.compare(QStringLiteral("vcruntime140_1.dll"), Qt::CaseInsensitive) == 0)
+            result.runtimeExtended.consider(info, false);
+        else if (name.compare(QStringLiteral("msvcp140_1.dll"), Qt::CaseInsensitive) == 0)
+            result.cppExtended.consider(info, false);
+    }
+    return result;
+}
+
+inline bool realCrtDll(const Entry& entry, quint16 machine)
+{
+    const QString path = entry.uniquePath();
+    QFile file;
+    if (!openRegularFile(file, path) || file.size() < 40 * 1024)
         return false;
     const QByteArray dos = file.read(64);
     if (dos.size() != 64 || dos.left(2) != QByteArrayLiteral("MZ"))
@@ -48,45 +143,48 @@ inline bool realCrtDll(const QString& directory, const QString& name, quint16 ma
                   == machine;
 }
 
-inline bool registryHasRuntime(const QString& prefix, bool x64)
-{
-    const QStringList names = x64
-        ? QStringList{QStringLiteral("Microsoft Visual C++ 2015-2022 Redistributable (x64)"),
-                      QStringLiteral("Visual C++ 2022 X64 Minimum Runtime"),
-                      QStringLiteral("Visual C++ 2019 X64 Minimum Runtime")}
-        : QStringList{QStringLiteral("Microsoft Visual C++ 2015-2022 Redistributable (x86)"),
-                      QStringLiteral("Visual C++ 2022 X86 Minimum Runtime"),
-                      QStringLiteral("Visual C++ 2019 X86 Minimum Runtime")};
-    for (const QString& name : {QStringLiteral("user.reg"), QStringLiteral("system.reg")}) {
-        QFile file(QDir(prefix).filePath(name));
-        if (!file.open(QIODevice::ReadOnly))
-            continue;
-        const QString content = QString::fromUtf8(file.readAll());
-        for (const QString& needle : names) {
-            if (content.contains(needle))
-                return true;
-        }
-    }
-    return false;
-}
+struct RegistryEvidence {
+    bool x64 = false;
+    bool x86 = false;
+};
 
-inline bool architectureSatisfied(const QString& prefix, bool x64)
+inline RegistryEvidence registryEvidence(const QString& prefix)
 {
-    const QString windows = uniqueChild(QDir(prefix).filePath(QStringLiteral("drive_c")),
-                                        QStringLiteral("windows"), true);
-    if (windows.isEmpty())
-        return false;
-    const QString system = uniqueChild(windows, x64 ? QStringLiteral("system32")
-                                                   : QStringLiteral("syswow64"), true);
-    if (system.isEmpty())
-        return false;
-    const quint16 machine = x64 ? 0x8664 : 0x014c;
-    if (!realCrtDll(system, QStringLiteral("vcruntime140.dll"), machine)
-        || !realCrtDll(system, QStringLiteral("msvcp140.dll"), machine))
-        return false;
-    return registryHasRuntime(prefix, x64)
-           || realCrtDll(system, QStringLiteral("vcruntime140_1.dll"), machine)
-           || realCrtDll(system, QStringLiteral("msvcp140_1.dll"), machine);
+    const QByteArray x64Names[] = {
+        QByteArrayLiteral("Microsoft Visual C++ 2015-2022 Redistributable (x64)"),
+        QByteArrayLiteral("Visual C++ 2022 X64 Minimum Runtime"),
+        QByteArrayLiteral("Visual C++ 2019 X64 Minimum Runtime")};
+    const QByteArray x86Names[] = {
+        QByteArrayLiteral("Microsoft Visual C++ 2015-2022 Redistributable (x86)"),
+        QByteArrayLiteral("Visual C++ 2022 X86 Minimum Runtime"),
+        QByteArrayLiteral("Visual C++ 2019 X86 Minimum Runtime")};
+    // Every needle is shorter than this overlap, including across chunk boundaries.
+    constexpr int overlap = 127;
+    RegistryEvidence result;
+    for (const QString& name : {QStringLiteral("user.reg"), QStringLiteral("system.reg")}) {
+        QFile file;
+        if (!openRegularFile(file, QDir(prefix).filePath(name)))
+            continue;
+        QByteArray tail;
+        while (!result.x64 || !result.x86) {
+            const QByteArray chunk = file.read(8192);
+            if (chunk.isEmpty())
+                break;
+            const QByteArray text = tail + chunk;
+            if (!result.x64) {
+                for (const QByteArray& needle : x64Names)
+                    result.x64 = result.x64 || text.contains(needle);
+            }
+            if (!result.x86) {
+                for (const QByteArray& needle : x86Names)
+                    result.x86 = result.x86 || text.contains(needle);
+            }
+            tail = text.right(overlap);
+        }
+        if (result.x64 && result.x86)
+            break;
+    }
+    return result;
 }
 
 inline bool allowsHasRunKey(bool modernVc)
@@ -94,10 +192,28 @@ inline bool allowsHasRunKey(bool modernVc)
     return !modernVc;
 }
 
-// The current modern VC install path always runs both x64 and x86 packages.
+// Enumerate each relevant directory once; never search another architecture
+// or an application's private DLLs. The unified installer runs both packages.
 inline bool modernVcSatisfied(const QString& prefix)
 {
-    return architectureSatisfied(prefix, true) && architectureSatisfied(prefix, false);
+    const SystemDirectories dirs = systemDirectories(windowsDirectory(prefix));
+    const QString x64Dir = dirs.x64.uniquePath();
+    const QString x86Dir = dirs.x86.uniquePath();
+    if (x64Dir.isEmpty() || x86Dir.isEmpty())
+        return false;
+    const CrtFiles x64 = crtFiles(x64Dir);
+    const CrtFiles x86 = crtFiles(x86Dir);
+    if (!realCrtDll(x64.runtime, 0x8664) || !realCrtDll(x64.cpp, 0x8664)
+        || !realCrtDll(x86.runtime, 0x014c) || !realCrtDll(x86.cpp, 0x014c))
+        return false;
+    const bool extended64 = realCrtDll(x64.runtimeExtended, 0x8664)
+                            || realCrtDll(x64.cppExtended, 0x8664);
+    const bool extended86 = realCrtDll(x86.runtimeExtended, 0x014c)
+                            || realCrtDll(x86.cppExtended, 0x014c);
+    if (extended64 && extended86)
+        return true;
+    const RegistryEvidence registry = registryEvidence(prefix);
+    return (extended64 || registry.x64) && (extended86 || registry.x86);
 }
 
 } // namespace vc_prefix_probe
