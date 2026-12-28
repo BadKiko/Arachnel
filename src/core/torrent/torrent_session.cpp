@@ -24,17 +24,17 @@ TorrentSession::TorrentSession(QObject* parent)
 
 void TorrentSession::updateIdleTimers()
 {
-    const bool active = m_impl && !m_impl->handles.isEmpty();
+    const bool active = m_impl && !m_shuttingDown && !m_impl->handles.isEmpty();
     if (m_pollTimer) {
-        if (active)
+        if (active && !m_pollTimer->isActive())
             m_pollTimer->start();
-        else
+        else if (!active && m_pollTimer->isActive())
             m_pollTimer->stop();
     }
     if (m_resumeTimer) {
-        if (active)
+        if (active && !m_resumeTimer->isActive())
             m_resumeTimer->start();
-        else
+        else if (!active && m_resumeTimer->isActive())
             m_resumeTimer->stop();
     }
 }
@@ -46,11 +46,16 @@ TorrentSession::~TorrentSession()
 
 void TorrentSession::shutdown()
 {
-    if (!m_impl)
+    if (!m_impl || m_shuttingDown)
         return;
 
-    if (QCoreApplication::instance())
+    m_shuttingDown = true;
+    updateIdleTimers();
+    QPointer<TorrentSession> guard(this);
+    if (!m_polling && QCoreApplication::instance())
         flushResumeData();
+    if (!guard)
+        return;
 
     m_impl.reset();
     m_available = false;
@@ -91,12 +96,19 @@ void TorrentSession::flushResumeData()
     if (!m_impl)
         return;
 
+    QPointer<TorrentSession> guard(this);
     saveAllResumeData();
     for (int i = 0; i < 40; ++i) {
         pollAlerts();
+        if (!guard)
+            return;
+        if (!m_impl)
+            return;
         if (!QCoreApplication::instance())
             break;
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 25);
+        if (!guard)
+            return;
     }
 }
 
@@ -107,7 +119,7 @@ void TorrentSession::removeResumeFile(const QString& jobId)
 
 bool TorrentSession::addJob(const QString& jobId, const QString& magnetUri, const QString& savePath)
 {
-    if (!m_impl)
+    if (!m_impl || m_shuttingDown)
         return false;
 
     if (m_impl->handles.contains(jobId)) {
@@ -116,7 +128,11 @@ bool TorrentSession::addJob(const QString& jobId, const QString& magnetUri, cons
         return true;
     }
 
-    QDir().mkpath(savePath);
+    // Invalidate a terminal notification queued for a previous attempt, even if this add fails.
+    m_impl->jobGenerations.remove(jobId);
+
+    if (!QDir().mkpath(savePath))
+        return false;
 
     lt::error_code ec;
     lt::add_torrent_params params;
@@ -156,9 +172,24 @@ bool TorrentSession::addJob(const QString& jobId, const QString& magnetUri, cons
         return false;
     }
 
+    m_impl->pruneRetiringHandles();
+    for (const lt::torrent_handle& retiring : m_impl->retiringHandles) {
+        if (retiring == handle)
+            return false;
+    }
+
+    // libtorrent can return an existing handle for a duplicate info hash. Its storage path
+    // belongs to the first job; do not report a different directory as completed.
+    for (auto it = m_impl->handles.cbegin(); it != m_impl->handles.cend(); ++it) {
+        if (it.value() == handle
+            && QDir(m_impl->savePaths.value(it.key())).canonicalPath() != QDir(savePath).canonicalPath())
+            return false;
+    }
+
     torrent_settings::tuneActiveDownloadHandle(handle);
     m_impl->metadataStallSinceMs.remove(jobId);
     m_impl->handles.insert(jobId, handle);
+    m_impl->jobGenerations.insert(jobId, ++m_impl->nextJobGeneration);
     m_impl->savePaths.insert(jobId, savePath);
     m_impl->magnetUris.insert(jobId, magnetUri);
     updateIdleTimers();
@@ -170,18 +201,17 @@ void TorrentSession::cancel(const QString& jobId, bool deleteFiles)
     if (!m_impl)
         return;
 
-    const lt::torrent_handle handle = m_impl->handles.take(jobId);
-    m_impl->savePaths.remove(jobId);
-    m_impl->magnetUris.remove(jobId);
-    m_impl->pausedJobs.remove(jobId);
-    m_impl->metadataStallSinceMs.remove(jobId);
-    m_impl->lastPeerRefreshMs.remove(jobId);
+    const lt::torrent_handle handle = m_impl->handles.value(jobId);
+    m_impl->forgetJob(jobId);
 
     removeResumeFile(jobId);
 
-    if (handle.is_valid()) {
-        const auto flags = deleteFiles ? lt::session::delete_files : lt::session::delete_partfile;
-        m_impl->session.remove_torrent(handle, flags);
+    if (handle.is_valid() && !m_impl->hasHandle(handle)) {
+        m_impl->retiringHandles.append(handle);
+        if (deleteFiles)
+            m_impl->session.remove_torrent(handle, lt::session::delete_files);
+        else
+            m_impl->session.remove_torrent(handle);
     }
     updateIdleTimers();
 }

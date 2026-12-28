@@ -47,6 +47,8 @@ private:
     QTimer* m_pollTimer = nullptr;
     QTimer* m_resumeTimer = nullptr;
     bool m_available = true;
+    bool m_polling = false;
+    bool m_shuttingDown = false;
 };
 
 } // namespace arachnel::core

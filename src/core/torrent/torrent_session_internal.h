@@ -3,9 +3,13 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTimer>
+#include <QVector>
 
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
@@ -69,6 +73,9 @@ struct TorrentSession::Impl
     QSet<QString> pausedJobs;
     QHash<QString, qint64> metadataStallSinceMs;
     QHash<QString, qint64> lastPeerRefreshMs;
+    QHash<QString, quint64> jobGenerations;
+    quint64 nextJobGeneration = 0;
+    QVector<lt::torrent_handle> retiringHandles;
 
     // Last values sent through torrentProgress(): an unchanged tick (paused, stalled, idle
     // seeding) is not re-emitted.
@@ -88,6 +95,36 @@ struct TorrentSession::Impl
         }
     };
     QHash<QString, ProgressSnapshot> lastProgress;
+
+    void forgetJob(const QString& jobId, bool keepGeneration = false)
+    {
+        handles.remove(jobId);
+        savePaths.remove(jobId);
+        magnetUris.remove(jobId);
+        pausedJobs.remove(jobId);
+        metadataStallSinceMs.remove(jobId);
+        lastPeerRefreshMs.remove(jobId);
+        lastProgress.remove(jobId);
+        if (!keepGeneration)
+            jobGenerations.remove(jobId);
+    }
+
+    bool hasHandle(const lt::torrent_handle& handle) const
+    {
+        for (auto it = handles.cbegin(); it != handles.cend(); ++it) {
+            if (it.value() == handle)
+                return true;
+        }
+        return false;
+    }
+
+    void pruneRetiringHandles()
+    {
+        for (qsizetype i = retiringHandles.size(); i > 0; --i) {
+            if (!retiringHandles.at(i - 1).is_valid())
+                retiringHandles.removeAt(i - 1);
+        }
+    }
 };
 
 namespace {
