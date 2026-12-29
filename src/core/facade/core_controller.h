@@ -220,6 +220,7 @@ signals:
     void protonStateChanged();
     void availableProtonsChanged();
     void entryMetadataChanged(const QString&);
+    void discoverEligibilityChanged();
     void catalogHeroCoverChanged(const QString& entryId);
     /** A local card cover was applied for this entry (the details page refreshes its poster). */
     void catalogCoverChanged(const QString& entryId);

@@ -28,6 +28,42 @@ FocusScope {
     readonly property bool muted: Appearance.trailerMuted
     property int revision: 0
     property var hidden: ({})
+    property bool updatingEligibility: false
+
+    function allowed(id) {
+        return id && Core.isDiscoverEntryAllowed(id)
+    }
+
+    // Keep the current card when possible; removing rows must not reshuffle the feed.
+    function refreshEligibility(refill) {
+        if (updatingEligibility)
+            return
+        updatingEligibility = true
+        revision++
+        const current = view.currentIndex >= 0 && view.currentIndex < feedModel.count
+                ? feedModel.get(view.currentIndex).entryId : ""
+        const oldIndex = view.currentIndex
+        let removed = false
+        for (let i = feedModel.count - 1; i >= 0; --i) {
+            if (!allowed(feedModel.get(i).entryId)) {
+                feedModel.remove(i)
+                removed = true
+            }
+        }
+        let selected = -1
+        for (let i = 0; i < feedModel.count; ++i) {
+            if (feedModel.get(i).entryId === current) {
+                selected = i
+                break
+            }
+        }
+        view.currentIndex = selected >= 0 ? selected : Math.min(Math.max(0, oldIndex), feedModel.count - 1)
+        updatingEligibility = false
+        if (refill && feedModel.count - view.currentIndex < 6)
+            topUp(15)
+        if (removed)
+            Qt.callLater(() => root.warm(view.currentIndex))
+    }
 
     function shelfIds(shelf) {
         const out = []
@@ -66,7 +102,7 @@ FocusScope {
         const seen = {}
         feedModel.clear()
         for (const id of idsFor(feeds[feedIndex].key)) {
-            if (seen[id] || hidden[id])
+            if (seen[id] || hidden[id] || !allowed(id))
                 continue
             seen[id] = true
             feedModel.append({ entryId: id })
@@ -82,7 +118,7 @@ FocusScope {
         for (let i = 0; i < feedModel.count; ++i)
             have.push(feedModel.get(i).entryId)
         for (const id of Core.randomCatalogEntryIds(count, have)) {
-            if (!hidden[id])
+            if (!hidden[id] && allowed(id))
                 feedModel.append({ entryId: id })
         }
     }
@@ -106,18 +142,26 @@ FocusScope {
 
     // Fetch what the next cards need before they are reached.
     function warm(index) {
-        for (let k = index; k < Math.min(feedModel.count, index + 3); ++k) {
+        for (let k = Math.max(0, index); k < Math.min(feedModel.count, index + 3); ++k) {
             const id = feedModel.get(k).entryId
+            if (!allowed(id))
+                continue
             Core.enrichCatalogEntry(id)
+            if (!allowed(id))
+                continue
             Core.requestCatalogHeroCover(id)
+            if (!allowed(id))
+                continue
             Core.requestCatalogCover(id)
+            if (!allowed(id))
+                continue
             const trailer = Core.entryDetails(id).trailerUrl || ""
-            if (trailer.length)
+            if (allowed(id) && trailer.length)
                 Core.prefetchTrailer(Core.trailerPreviewUrl(trailer))
         }
     }
 
-    ListModel { id: feedModel }
+    ListModel { id: feedModel; objectName: "discoverFeedModel" }
 
     Component.onCompleted: Qt.callLater(rebuild)
     onFeedIndexChanged: rebuild()
@@ -133,9 +177,20 @@ FocusScope {
 
     Connections {
         target: Core
-        function onEntryMetadataChanged(entryId) { root.revision++ }
+        function onEntryMetadataChanged(entryId) {
+            if (root.allowed(entryId))
+                root.revision++
+            else
+                root.refreshEligibility(false)
+        }
+        function onDiscoverEligibilityChanged() { root.refreshEligibility(true) }
         function onCatalogHeroCoverChanged(entryId) { root.revision++ }
         function onCatalogCoverChanged(entryId) { root.revision++ }
+    }
+
+    Connections {
+        target: Core.settings
+        function onShowAdultContentChanged() { root.refreshEligibility(true) }
     }
 
     Keys.onPressed: function (event) {
@@ -153,7 +208,7 @@ FocusScope {
             Appearance.setTrailerMuted(!root.muted); event.accepted = true; break
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            if (view.currentItem)
+            if (view.currentItem && allowed(view.currentItem.entryId))
                 root.openGame(view.currentItem.entryId)
             event.accepted = true
             break
@@ -231,6 +286,7 @@ FocusScope {
             // ---------- The feed ----------
             ListView {
                 id: view
+                objectName: "discoverFeedView"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -247,6 +303,8 @@ FocusScope {
                 spacing: MD.Token.spacing.medium
 
                 onCurrentIndexChanged: {
+                    if (root.updatingEligibility)
+                        return
                     root.warm(currentIndex)
                     if (feedModel.count - currentIndex < 6)
                         root.topUp(15)
@@ -272,6 +330,11 @@ FocusScope {
                     required property int index
                     required property string entryId
 
+                    readonly property bool eligible: {
+                        void root.revision
+                        return root.allowed(entryId)
+                    }
+                    visible: eligible
                     readonly property bool current: ListView.isCurrentItem
                     // The player lives only while the card is still: it is made once the card has
                     // arrived and dropped once the next one has, so no player is created or
@@ -287,13 +350,13 @@ FocusScope {
                     }
                     readonly property var info: {
                         void root.revision
-                        return Core.entryDetails(card.entryId)
+                        return card.eligible ? Core.entryDetails(card.entryId) : ({})
                     }
                     readonly property var shots: info.screenshotUrls ?? []
                     readonly property string trailer: info.trailerUrl ?? ""
                     readonly property string banner: {
                         void root.revision
-                        const hero = Core.catalogHeroCoverUrl(card.entryId)
+                        const hero = card.eligible ? Core.catalogHeroCoverUrl(card.entryId) : ""
                         return hero && hero.length ? hero : (shots.length ? shots[0] : (info.coverUrl ?? ""))
                     }
                     readonly property var genres: String(info.genres ?? "").split(",")
@@ -380,7 +443,7 @@ FocusScope {
                         Loader {
                             anchors.fill: parent
                             asynchronous: true
-                            active: card.live && card.trailer.length > 0 && root.visible && !AppMotion.reduceMotion
+                            active: card.eligible && card.live && card.trailer.length > 0 && root.visible && !AppMotion.reduceMotion
                             sourceComponent: Component {
                                 Item {
                                     id: clipHost
@@ -390,6 +453,8 @@ FocusScope {
                                     property string clip: ""
 
                                     function resolve() {
+                                        if (!root.allowed(card.entryId))
+                                            return
                                         const local = Core.trailerSource(wanted)
                                         if (local.startsWith("file:"))
                                             clip = local
@@ -541,7 +606,7 @@ FocusScope {
                             mdState.size: MD.Enum.M
                             text: qsTr("Open game")
                             icon.name: MD.Token.icon.arrow_forward
-                            onClicked: root.openGame(card.entryId)
+                            onClicked: if (root.allowed(card.entryId)) root.openGame(card.entryId)
                         }
                     }
 
@@ -563,7 +628,7 @@ FocusScope {
                         FeedAction {
                             iconName: MD.Token.icon.open_in_full
                             label: qsTr("Details")
-                            onTriggered: root.openGame(card.entryId)
+                            onTriggered: if (root.allowed(card.entryId)) root.openGame(card.entryId)
                         }
                         FeedAction {
                             visible: card.trailer.length > 0
@@ -636,16 +701,16 @@ FocusScope {
                         readonly property var info: {
                             void root.revision
                             void feedModel.count
-                            return entryId.length ? Core.entryDetails(entryId) : ({})
+                            return root.allowed(entryId) ? Core.entryDetails(entryId) : ({})
                         }
 
-                        visible: entryId.length > 0
+                        visible: { void root.revision; return root.allowed(entryId) }
                         // Later, not inside the binding. Each row its own call: Qt.callLater folds calls to
                         // the same function into one, which left all but one row without a cover.
                         function askCover() {
                             const id = entryId
                             if (id.length)
-                                Qt.callLater(() => Core.requestCatalogCover(id))
+                                Qt.callLater(() => { if (root.allowed(id)) Core.requestCatalogCover(id) })
                         }
                         onEntryIdChanged: askCover()
                         Component.onCompleted: askCover()
@@ -687,7 +752,7 @@ FocusScope {
                         }
 
                         HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: view.currentIndex = nextRow.target }
+                        TapHandler { onTapped: if (root.allowed(nextRow.entryId)) view.currentIndex = nextRow.target }
                     }
                 }
 

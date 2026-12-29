@@ -112,6 +112,7 @@ void CoreController::initializeServices()
             m_catalogCovers->rebuildRemoteCoverIndex();
             m_catalogCovers->clearFailedCoverHints();
         }
+        emit discoverEligibilityChanged();
     };
     catalogHooks.cacheReplaced = [this]() {
         markAdultFromList();
@@ -655,11 +656,13 @@ void CoreController::initializeServices()
                     if (m_catalogFilters && cacheIndex >= 0)
                         m_catalogFilters->syncFilterRow(cacheIndex);
                 }
-                if (!metadata.coverUrl.isEmpty())
-                    m_catalogCovers->ensureDiskCover(entryId, metadata.coverUrl);
-                else
-                    m_catalogCovers->applyCover(entryId, {});
                 emit entryMetadataChanged(entryId);
+                if (!applied || isDiscoverEntryAllowed(entryId)) {
+                    if (!metadata.coverUrl.isEmpty())
+                        m_catalogCovers->ensureDiskCover(entryId, metadata.coverUrl);
+                    else
+                        m_catalogCovers->applyCover(entryId, {});
+                }
                 if (m_catalogDiscovery)
                     m_catalogDiscovery->onEntryMetadataChanged(entryId);
             });
