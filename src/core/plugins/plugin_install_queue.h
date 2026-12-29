@@ -20,6 +20,29 @@ struct PluginInstallRequest {
 
 enum class PluginInstallOutcome { Installed, Failed, Busy };
 
+struct PluginRemovalActivity {
+    bool shutdown = false;
+    bool installing = false;
+    bool catalog = false;
+    bool drainingCatalog = false;
+    bool addons = false;
+    bool workers = false;
+
+    bool workInFlight() const { return installing || catalog || drainingCatalog || addons || workers; }
+};
+
+enum class PluginRemovalDecision { Wait, Remove, TimedOut, Cancel };
+
+inline PluginRemovalDecision pluginRemovalDecision(const PluginRemovalActivity& activity,
+                                                   qint64 elapsedMs)
+{
+    if (activity.shutdown)
+        return PluginRemovalDecision::Cancel;
+    if (!activity.workInFlight())
+        return PluginRemovalDecision::Remove;
+    return elapsedMs >= 30000 ? PluginRemovalDecision::TimedOut : PluginRemovalDecision::Wait;
+}
+
 /** Holds plugin packages back while plugin code is running. GUI thread only. */
 class PluginInstallQueue : public QObject
 {

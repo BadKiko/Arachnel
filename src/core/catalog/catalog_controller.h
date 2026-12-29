@@ -80,7 +80,7 @@ public:
     void invalidateSourceCatalog(const QString& sourceId);
     void prefetchCatalogCounts();
     /** Block until in-flight plugin->catalog() futures finish (call before unloading DLLs). */
-    void waitForInFlightPluginCatalogLoads();
+    void waitForInFlightPluginCatalogLoads(bool waitForNewLoads = true);
     bool hasInFlightPluginCatalogLoads() const;
     /**
      * Non-blocking counterpart of waitForInFlightPluginCatalogLoads(): stops the queue and

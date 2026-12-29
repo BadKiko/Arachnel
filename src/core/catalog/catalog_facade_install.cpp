@@ -47,6 +47,10 @@ bool CoreController::clearApplicationData()
 {
     if (m_applicationDataCleared)
         return true;
+    if (m_pluginRemoveBusy || m_pluginInstallBusy || m_prepareShutdownDone) {
+        showNotice(QCoreApplication::translate("Core", "A plugin operation is still in progress."));
+        return false;
+    }
 
     const QString dataDir = applicationDataPath();
     if (dataDir.isEmpty()
@@ -571,6 +575,7 @@ void CoreController::prepareShutdown()
     if (m_prepareShutdownDone)
         return;
     m_prepareShutdownDone = true;
+    m_pluginCallsBlocked = true;
 
     QElapsedTimer timer;
     timer.start();

@@ -143,9 +143,14 @@ void CoreController::initializeServices()
             m_pluginCallsBlocked = true;
             waitForCatalogAddonEnrich();
             if (m_catalogController)
-                m_catalogController->waitForInFlightPluginCatalogLoads();
-            // Drain anything queued while catalog loads finished.
+                m_catalogController->waitForInFlightPluginCatalogLoads(!m_pluginRemoveBusy);
+            // A synchronous loading-state callback may start new work. During
+            // removal let the host's post-hook check refuse unload without waiting.
+            if (m_pluginRemoveBusy && pluginRemovalActivity().workInFlight())
+                return;
             waitForCatalogAddonEnrich();
+            if (m_pluginRemoveBusy && pluginRemovalActivity().workInFlight())
+                return;
             // Install / owned-download workers still hold ISourcePlugin* into the DSO.
             m_pluginHost->waitForInFlightPluginWorkers();
         });

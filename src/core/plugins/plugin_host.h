@@ -88,6 +88,7 @@ public:
     /** Asked just before installFromArach unloads; true postpones the install. */
     void setUnloadBlockedCheck(std::function<bool()> check) { m_unloadBlocked = std::move(check); }
     bool lastInstallPostponed() const { return m_installPostponed; }
+    void setRemovalBlockedCheck(std::function<bool()> check) { m_removalBlocked = std::move(check); }
 
     using InstallCallback = std::function<void(const InstallResult&)>;
     using OwnedProgressCallback = std::function<void(const OwnedDownloadProgress&)>;
@@ -145,6 +146,7 @@ private:
     QString m_lastLoadRejectReason;
     std::function<void()> m_beforeUnload;
     std::function<bool()> m_unloadBlocked;
+    std::function<bool()> m_removalBlocked;
     bool m_installPostponed = false;
     int m_scanDepth = 0;
     mutable QMutex m_pluginWorkerMutex;

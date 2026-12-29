@@ -67,6 +67,47 @@ private slots:
             QFile::remove(m_dir.filePath(name));
     }
 
+    void removalWaitsForEverySource()
+    {
+        PluginRemovalActivity activity;
+        QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Remove);
+        bool PluginRemovalActivity::* sources[] = {
+            &PluginRemovalActivity::installing, &PluginRemovalActivity::catalog,
+            &PluginRemovalActivity::drainingCatalog, &PluginRemovalActivity::addons,
+            &PluginRemovalActivity::workers
+        };
+        for (auto source : sources) {
+            PluginRemovalActivity busy;
+            busy.*source = true;
+            QCOMPARE(pluginRemovalDecision(busy, 0), PluginRemovalDecision::Wait);
+            QCOMPARE(pluginRemovalDecision(busy, 29999), PluginRemovalDecision::Wait);
+            QCOMPARE(pluginRemovalDecision(busy, 30000), PluginRemovalDecision::TimedOut);
+        }
+        activity.shutdown = true;
+        QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Cancel);
+    }
+
+    void removalRechecksAfterCallbackAndKeepsQueuedWork()
+    {
+        Fake fake;
+        fake.busy = true;
+        PluginInstallQueue queue(fake.hooks(), nullptr, 100000);
+        queue.enqueue(store(write(QStringLiteral("pending.arach"), "pending"), true));
+        PluginRemovalActivity activity;
+        activity.catalog = true;
+        QCOMPARE(pluginRemovalDecision(activity, 30000), PluginRemovalDecision::TimedOut);
+        QVERIFY(queue.hasAutoUpdate());
+        QCOMPARE(fileCount(), 1);
+        activity.catalog = false;
+        QCOMPARE(pluginRemovalDecision(activity, 30000), PluginRemovalDecision::Remove);
+        // A callback between the initial check and unload can start detached work.
+        activity.drainingCatalog = true;
+        QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Wait);
+        activity.shutdown = true;
+        QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Cancel);
+        QVERIFY(queue.hasAutoUpdate());
+    }
+
     void idleInstallsAtOnceAndKeepsUserFile()
     {
         Fake fake;

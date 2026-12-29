@@ -620,6 +620,18 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
+        <translation>Le délai de suppression du plugin a expiré car une opération est toujours en cours. Réessayez une fois celle-ci terminée.</translation>
+    </message>
+    <message>
+        <source>Plugin removal stopped because plugin work is still in progress.</source>
+        <translation>La suppression du plugin a été arrêtée car une opération est toujours en cours.</translation>
+    </message>
+    <message>
+        <source>A plugin operation is still in progress.</source>
+        <translation>Une opération sur un plugin est toujours en cours.</translation>
+    </message>
+    <message>
         <location filename="../src/core/catalog/catalog_types.cpp" line="+212"/>
         <source>Game</source>
         <translation type="unfinished"></translation>

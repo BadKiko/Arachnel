@@ -635,6 +635,18 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
+        <translation>Время ожидания удаления плагина истекло: работа плагина ещё продолжается. Повторите после её завершения.</translation>
+    </message>
+    <message>
+        <source>Plugin removal stopped because plugin work is still in progress.</source>
+        <translation>Удаление плагина остановлено: работа плагина ещё продолжается.</translation>
+    </message>
+    <message>
+        <source>A plugin operation is still in progress.</source>
+        <translation>Операция с плагином ещё выполняется.</translation>
+    </message>
+    <message>
         <location filename="../src/core/catalog/catalog_types.cpp" line="+212"/>
         <source>Game</source>
         <translation type="unfinished">Игра</translation>

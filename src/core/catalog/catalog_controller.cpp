@@ -1353,28 +1353,40 @@ void CatalogController::startNextCatalogPrefetch()
     m_probeLoader->loadFeed(QUrl(url), QStringLiteral("count:%1").arg(sourceId));
 }
 
-void CatalogController::waitForInFlightPluginCatalogLoads()
+void CatalogController::waitForInFlightPluginCatalogLoads(bool waitForNewLoads)
 {
     m_catalogPrefetchQueue.clear();
-
-    // List holds QFutureWatcher<PluginCatalogLoad|DiskCatalogLoad|QVector<...>>.
-    // Waiting only on QVector skipped real plugin loads (unload race, #29).
-    const QList<QObject*> watchers = m_inFlightPluginCatalogWatchers;
-    m_inFlightPluginCatalogWatchers.clear();
-    for (QObject* obj : watchers) {
-        auto* base = dynamic_cast<QFutureWatcherBase*>(obj);
-        if (!base)
-            continue;
-        QObject::disconnect(obj, nullptr, this, nullptr);
-        base->waitForFinished();
-        obj->deleteLater();
-    }
-
+    const auto drain = [this]() {
+        while (!m_inFlightPluginCatalogWatchers.isEmpty()
+               || !m_drainingPluginCatalogWatchers.isEmpty()) {
+            QList<QObject*> watchers = m_inFlightPluginCatalogWatchers;
+            watchers.append(m_drainingPluginCatalogWatchers);
+            m_inFlightPluginCatalogWatchers.clear();
+            m_drainingPluginCatalogWatchers.clear();
+            QSet<QObject*> seen;
+            for (QObject* obj : watchers) {
+                if (!obj || seen.contains(obj))
+                    continue;
+                seen.insert(obj);
+                auto* base = dynamic_cast<QFutureWatcherBase*>(obj);
+                if (!base)
+                    continue;
+                QObject::disconnect(obj, nullptr, this, nullptr);
+                base->waitForFinished();
+                obj->deleteLater();
+            }
+        }
+    };
+    drain();
     if (!m_loadingSourceIds.isEmpty()) {
         m_loadingSourceIds.clear();
         m_catalogHttpLoadActive = false;
         updateCatalogLoadingState();
     }
+    // During asynchronous removal the host rechecks after callbacks instead of
+    // blocking the UI on work that a synchronous signal may have started.
+    if (waitForNewLoads)
+        drain();
 }
 
 void CatalogController::detachInFlightPluginCatalogLoads()

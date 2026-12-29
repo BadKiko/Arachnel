@@ -78,6 +78,7 @@
     void setupPluginInstallQueue();
     PluginInstallOutcome attemptPluginInstall(const PluginInstallRequest& request);
     bool pluginCodeInUse() const;
+    PluginRemovalActivity pluginRemovalActivity() const;
 
     LibraryModel m_library;
     SourcePluginModel m_sources;
