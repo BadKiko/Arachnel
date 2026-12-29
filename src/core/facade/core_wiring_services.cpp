@@ -52,6 +52,10 @@ void CoreController::initializeServices()
         },
         [this]() -> QVector<CatalogEntry>& { return m_catalogCache; }, this);
     m_catalogCovers->setCacheLock(&m_catalogCacheLock);
+    connect(&m_settings, &SettingsStore::showAdultContentChanged, m_catalogCovers,
+            &CatalogCoverCoordinator::suspendHiddenWarmCovers);
+    connect(this, &CoreController::discoverEligibilityChanged, m_catalogCovers,
+            &CatalogCoverCoordinator::suspendHiddenWarmCovers);
 
     if (qEnvironmentVariableIntValue("ARACHNEL_COVER_METRICS") > 0) {
         auto* logTimer = new QTimer(this);
@@ -662,6 +666,8 @@ void CoreController::initializeServices()
                         m_catalogCovers->ensureDiskCover(entryId, metadata.coverUrl);
                     else
                         m_catalogCovers->applyCover(entryId, {});
+                } else {
+                    m_catalogCovers->finishHiddenMetadata(entryId);
                 }
                 if (m_catalogDiscovery)
                     m_catalogDiscovery->onEntryMetadataChanged(entryId);

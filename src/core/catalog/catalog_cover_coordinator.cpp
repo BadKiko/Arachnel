@@ -1,6 +1,7 @@
 #include "catalog_cover_coordinator.h"
 
 #include "catalog_model.h"
+#include "catalog_discover_policy.h"
 #include "catalog_types.h"
 #include "cover_image_cache.h"
 #include "game_metadata_service.h"
@@ -336,12 +337,18 @@ void CatalogCoverCoordinator::releasePlanRemote(const QString& entryId, CoverPla
     const QString remote = plan.activeRemote;
     dropWaiter(entryId, remote);
     plan.activeRemote.clear();
-    if (!m_waiters.contains(remote) || m_waiters.value(remote).isEmpty())
+    if (!m_waiters.contains(remote) && !m_heroWaiters.contains(remote))
         m_coverCache->release(remote);
 }
 
 void CatalogCoverCoordinator::ensureCurrentUrl(const QString& entryId, CoverPlan& plan)
 {
+    const CatalogEntry* current = m_findEntry ? m_findEntry(entryId) : nullptr;
+    if (plan.backgroundOnly && (!current
+        || !catalogWarmEntryAllowed(*current, m_settings->showAdultContent()))) {
+        cancelCatalogCover(entryId);
+        return;
+    }
     // Every pass either returns or moves to the next URL; the budget is a seat belt so a future
     // branch that forgets to advance can never freeze the UI thread again.
     int budget = static_cast<int>(plan.urls.size()) + 4;
@@ -609,9 +616,11 @@ void CatalogCoverCoordinator::warmCatalogCovers(const QString& sourceId, const Q
                                                 const int limit)
 {
     const QString needle = query.trimmed().toLower();
+    const bool showAdult = m_settings->showAdultContent();
     int warmed = 0;
     for (CatalogEntry& entry : m_entries()) {
-        if (entry.sourceId != sourceId || (!needle.isEmpty() && !entry.titleLower.contains(needle)))
+        if (!catalogWarmEntryAllowed(entry, showAdult) || entry.sourceId != sourceId
+            || (!needle.isEmpty() && !entry.titleLower.contains(needle)))
             continue;
         requestCatalogCover(entry.id, CoverFetchPriority::Warm);
         if (++warmed >= limit)
@@ -649,6 +658,10 @@ void CatalogCoverCoordinator::requestCatalogCover(const QString& entryId,
 
     CoverPlan& plan = m_plans[entryId];
     const bool wasInterested = plan.interested;
+    if (!wasInterested)
+        plan.backgroundOnly = priority == CoverFetchPriority::Warm;
+    else if (priority != CoverFetchPriority::Warm)
+        plan.backgroundOnly = false;
     plan.interested = true;
     if (static_cast<int>(priority) > static_cast<int>(plan.priority))
         plan.priority = priority;
@@ -746,6 +759,33 @@ void CatalogCoverCoordinator::cancelCatalogCover(const QString& entryId)
 
     if (!abandoned && plan.phase != PlanPhase::Fetching)
         m_plans.erase(it);
+}
+
+void CatalogCoverCoordinator::suspendHiddenWarmCovers()
+{
+    if (m_settings->showAdultContent())
+        return;
+    QStringList hidden;
+    for (auto it = m_plans.cbegin(); it != m_plans.cend(); ++it) {
+        const CatalogEntry* entry = m_findEntry ? m_findEntry(it.key()) : nullptr;
+        if (it->backgroundOnly && entry && !catalogWarmEntryAllowed(*entry, false))
+            hidden.append(it.key());
+    }
+    for (const QString& id : hidden)
+        cancelCatalogCover(id);
+}
+
+void CatalogCoverCoordinator::finishHiddenMetadata(const QString& entryId)
+{
+    auto it = m_plans.find(entryId);
+    // A visible request with an active cover URL may belong to the library. Leave that request
+    // alone; otherwise reset the metadata-only plan so a future explicit request can retry.
+    if (it != m_plans.end() && (it->backgroundOnly || it->activeRemote.isEmpty())) {
+        cancelCatalogCover(entryId);
+        return;
+    }
+    CatalogEntry* entry = m_findEntry ? m_findEntry(entryId) : nullptr;
+    clearPendingFlag(entry);
 }
 
 void CatalogCoverCoordinator::invalidateCatalogCover(const QString& entryId)

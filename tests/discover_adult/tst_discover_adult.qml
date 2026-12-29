@@ -19,6 +19,8 @@ TestCase {
     property var view
 
     function init() {
+        Core.emptyShelves = false
+        Core.unfilteredRandom = false
         Core.adult = { adult: true }
         Core.settings.showAdultContent = false
         Core.requests = []
@@ -72,6 +74,30 @@ TestCase {
         feed.rebuild()
         verify(contains("late"))
         verify(contains("adult"))
+    }
+    function test_unfilteredTopUpAndLatePreference() {
+        feed.destroy()
+        wait(0)
+        Core.emptyShelves = true
+        Core.unfilteredRandom = true
+        Core.settings.showAdultContent = true
+        Core.requests = []
+        feed = createTemporaryObject(feedComponent, testCase)
+        verify(feed !== null)
+        model = findChild(feed, "discoverFeedModel")
+        view = findChild(feed, "discoverFeedView")
+        tryVerify(() => contains("adult"))
+        Core.requests = []
+        Core.settings.showAdultContent = false
+        wait(0)
+        verify(!contains("adult"))
+        // Force topUp to receive the forbidden ID even though the shelf is empty.
+        feed.topUp(20)
+        feed.warm(0)
+        wait(0)
+        verify(!contains("adult"))
+        compare(requestsFor("adult"), 0)
+        verify(contains("safe"))
     }
     function test_listClassificationKeepsCurrent() {
         view.currentIndex = 1
