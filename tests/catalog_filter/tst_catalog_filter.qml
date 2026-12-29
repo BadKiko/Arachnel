@@ -151,6 +151,50 @@ TestCase {
         compare(Core.settings.showAdultContent, true);
         tryCompare(sheet, "opened", false);
     }
+    function test_adultExplanationFocus_data() {
+        return [
+            { tag: "tab", key: Qt.Key_Tab, modifiers: Qt.NoModifier },
+            { tag: "backtab", key: Qt.Key_Backtab, modifiers: Qt.ShiftModifier }
+        ];
+    }
+    function test_adultExplanationFocus(data) {
+        const c = start({ w: 930, h: 648, genres: [], filter: 0 });
+        const row = findChild(sheet, "catalogAdultRow");
+        verify(row);
+        verify(row.height <= c.scroll.height, "adult row does not fit in viewport");
+        let reached = false;
+        for (let i = 0; i < 30; ++i) {
+            keyClick(data.key, data.modifiers);
+            verify(!behind.activeFocus, "focus escaped modal");
+            if (c.adult.activeFocus) {
+                reached = true;
+                break;
+            }
+        }
+        verify(reached, "keyboard did not reach adult switch");
+        tryVerify(function() { return inViewport(c.scroll, row); }, 2000,
+                  "adult label and explanation are clipped");
+        verify(inViewport(c.scroll, c.adult), "focused switch is clipped");
+        sheet.close();
+        tryCompare(sheet, "opened", false);
+    }
+    function test_adultExplanationTallerThanViewport() {
+        const c = start({ w: 512, h: 384, genres: [], filter: 0 });
+        const row = findChild(sheet, "catalogAdultRow");
+        const explanation = findChild(sheet, "catalogAdultExplanation");
+        verify(row && explanation);
+        const original = explanation.text;
+        explanation.text = "A long synthetic explanation for this content setting. ".repeat(20);
+        tryVerify(function() { return row.height > c.scroll.height; }, 2000);
+        for (let i = 0; i < 30 && !c.adult.activeFocus; ++i)
+            keyClick(Qt.Key_Tab);
+        verify(c.adult.activeFocus, "keyboard did not reach adult switch");
+        tryVerify(function() { return inViewport(c.scroll, c.adult); }, 2000,
+                  "focused switch is clipped when its row is taller than the viewport");
+        explanation.text = original;
+        sheet.close();
+        tryCompare(sheet, "opened", false);
+    }
     function test_wheel(data) {
         const c = start(data);
         c.scroll.contentY = 0;

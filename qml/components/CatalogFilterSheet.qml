@@ -234,12 +234,17 @@ MD.BottomSheet {
                     ancestor = ancestor.parent
                 if (!ancestor)
                     return
-                const y = item.mapToItem(contentCol, 0, 0).y
+                let focusAncestor = item
+                while (focusAncestor && focusAncestor !== adultSwitch)
+                    focusAncestor = focusAncestor.parent
+                const target = focusAncestor === adultSwitch && adultRow.height <= height
+                               ? adultRow : item
+                const y = target.mapToItem(contentCol, 0, 0).y
                 const maxY = Math.max(0, contentHeight - height)
                 if (y < contentY)
                     contentY = Math.max(0, y)
-                else if (y + item.height > contentY + height)
-                    contentY = Math.min(maxY, y + item.height - height)
+                else if (y + target.height > contentY + height)
+                    contentY = Math.min(maxY, y + target.height - height)
             }
 
             Connections {
@@ -383,6 +388,8 @@ MD.BottomSheet {
                     iconName: MD.Token.icon.explicit
 
                     RowLayout {
+                        id: adultRow
+                        objectName: "catalogAdultRow"
                         Layout.fillWidth: true
                         spacing: MD.Token.spacing.small
 
@@ -396,6 +403,7 @@ MD.BottomSheet {
                                 typescale: MD.Token.typescale.body_large
                             }
                             MD.Label {
+                                objectName: "catalogAdultExplanation"
                                 Layout.fillWidth: true
                                 text: qsTr("Games with nudity or sexual content (Steam labels, 18+ markers in the title).")
                                 typescale: MD.Token.typescale.body_small
@@ -405,6 +413,7 @@ MD.BottomSheet {
                         }
 
                         MD.Switch {
+                            id: adultSwitch
                             objectName: "catalogAdultSwitch"
                             checked: root.draftShowAdult
                             onToggled: root.draftShowAdult = checked
