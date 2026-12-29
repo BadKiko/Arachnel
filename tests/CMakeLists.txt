@@ -73,6 +73,15 @@ if(ARACHNEL_QML_TEST_RUNNER)
                 "-DQML_RUNNER=${ARACHNEL_QML_TEST_RUNNER}"
                 "-DSCALE_FACTOR=${_scale}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/catalog_filter/run.cmake")
+        add_test(NAME test_game1_tracking_${_scale_name}
+            COMMAND ${CMAKE_COMMAND}
+                "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+                "-DSTAGE_DIR=${CMAKE_CURRENT_BINARY_DIR}/game1_tracking_${_scale_name}"
+                "-DMATERIAL_QML_DIR=${CMAKE_BINARY_DIR}/qml_modules"
+                "-DMATERIAL_BINARY_DIR=${CMAKE_BINARY_DIR}"
+                "-DQML_RUNNER=${ARACHNEL_QML_TEST_RUNNER}"
+                "-DSCALE_FACTOR=${_scale}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/qml/game1_tracking/run.cmake")
     endforeach()
 else()
     message(WARNING "qmltestrunner not found; catalog filter GUI tests are unavailable")
