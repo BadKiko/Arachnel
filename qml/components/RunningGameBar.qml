@@ -130,6 +130,7 @@ MD.Pane {
                 text: root.width < 360 ? qsTr("Dismiss") : qsTr("Dismiss from panel")
                 Accessible.name: qsTr("Dismiss from panel")
                 mdState.type: MD.Enum.BtText
+                mdState.textColor: MD.Token.color.on_primary_container
                 onClicked: {
                     dismissDialog.token = Core.untrackedGameToken
                     dismissDialog.open()
