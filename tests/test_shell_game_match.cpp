@@ -16,6 +16,11 @@ private slots:
     void candidateIdentity();
     void dismissAndRetry();
     void lostIdentityAndNoPid();
+    void coldStart_data();
+    void coldStart();
+    void shellExitFinalProbe();
+    void boundedExtensionAndRetry();
+    void stopDuringExtension();
 };
 
 void ShellGameTest::delayedGameAndExit()
@@ -50,7 +55,8 @@ void ShellGameTest::noGameAndRetry()
     ShellDiscoveryState state;
     const auto token = state.begin(0);
     QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs - 1), Action::Probe);
-    QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs), Action::Untracked);
+    QCOMPARE(state.tick(token, ShellDiscoveryState::WindowMs), Action::Probe);
+    QCOMPARE(state.afterNoMatch(token, ShellDiscoveryState::WindowMs, false, true), Action::Untracked);
     QCOMPARE(state.phase(), Phase::Untracked);
     QVERIFY(state.canRetry(true));
     QVERIFY(!state.canRetry(false));
@@ -101,7 +107,8 @@ void ShellGameTest::dismissAndRetry()
     ShellDiscoveryState state;
     const auto first = state.begin(0);
     QCOMPARE(state.requestStop(1), Action::Probe);
-    QCOMPARE(state.tick(first, ShellDiscoveryState::WindowMs), Action::Untracked);
+    QCOMPARE(state.tick(first, ShellDiscoveryState::WindowMs), Action::Probe);
+    QCOMPARE(state.afterNoMatch(first, ShellDiscoveryState::WindowMs, false, true), Action::Untracked);
     QCOMPARE(state.phase(), Phase::Untracked); // Cancel leaves the session untouched.
     QCOMPARE(state.retry(6000), Action::Probe);
     const auto retry = state.generation();
@@ -112,7 +119,8 @@ void ShellGameTest::dismissAndRetry()
     QCOMPARE(state.exited(retry, 123), Action::Exited);
     const auto next = state.begin(7000);
     QVERIFY(!state.dismiss(first));
-    QCOMPARE(state.tick(next, 12000), Action::Untracked);
+    QCOMPARE(state.tick(next, 12000), Action::Probe);
+    QCOMPARE(state.afterNoMatch(next, 12000, false, true), Action::Untracked);
     QVERIFY(!state.dismiss(first));
     QCOMPARE(state.phase(), Phase::Untracked);
     QVERIFY(state.dismiss(next));
@@ -152,6 +160,96 @@ void ShellGameTest::lostIdentityAndNoPid()
     QCOMPARE(state.result(newest, 88, false), Action::Adopt);
     QCOMPARE(state.lost(first, 77), Action::None);
     QCOMPARE(state.phase(), Phase::Tracked);
+}
+
+void ShellGameTest::coldStart_data()
+{
+    QTest::addColumn<qint64>("appearedAt");
+    QTest::newRow("bitrot-5850") << qint64(5850);
+    QTest::newRow("cartographer-6010") << qint64(6010);
+}
+
+void ShellGameTest::coldStart()
+{
+    QFETCH(qint64, appearedAt);
+    ShellDiscoveryState state;
+    const auto token = state.begin(0);
+    QCOMPARE(state.tick(token, 5000), Action::Probe);
+    QCOMPARE(state.result(token, 0, false), Action::None);
+    QCOMPARE(state.afterNoMatch(token, 5000, true, true), Action::None);
+    QCOMPARE(state.tick(token, appearedAt), Action::Probe);
+    QCOMPARE(state.result(token, 123, false), Action::Adopt);
+    QCOMPARE(state.phase(), Phase::Tracked);
+    QCOMPARE(state.exited(token, 123), Action::Exited);
+}
+
+void ShellGameTest::shellExitFinalProbe()
+{
+    ShellDiscoveryState state;
+    const auto token = state.begin(0);
+    QCOMPARE(state.tick(token, 5000), Action::Probe);
+    QCOMPARE(state.afterNoMatch(token, 5000, true, true), Action::None);
+    // The shell was observed exited before this final identity probe.
+    QCOMPARE(state.tick(token, 6000), Action::Probe);
+    QCOMPARE(state.result(token, 456, false), Action::Adopt);
+    QCOMPARE(state.exited(token, 456), Action::Exited);
+
+    const auto missing = state.begin(7000);
+    QCOMPARE(state.tick(missing, 12000), Action::Probe);
+    QCOMPARE(state.afterNoMatch(missing, 12000, false, true), Action::Untracked);
+    QCOMPARE(state.phase(), Phase::Untracked);
+}
+
+void ShellGameTest::boundedExtensionAndRetry()
+{
+    ShellDiscoveryState state;
+    const auto first = state.begin(100);
+    QCOMPARE(state.tick(first, 5100), Action::Probe);
+    QCOMPARE(state.afterNoMatch(first, 5100, true, true), Action::None);
+    QCOMPARE(state.tick(first, 15099), Action::Probe);
+    QCOMPARE(state.afterNoMatch(first, 15099, true, true), Action::None);
+    QCOMPARE(state.tick(first, 15100), Action::Probe);
+    QCOMPARE(state.afterNoMatch(first, 15100, true, true), Action::Untracked);
+    QCOMPARE(state.retry(16000), Action::Probe);
+    const auto retry = state.generation();
+    QCOMPARE(state.afterNoMatch(first, 16001, true, true), Action::None);
+    QCOMPARE(state.tick(retry, 21000), Action::Probe);
+    // Explicit retries retain the original five-second window.
+    QCOMPARE(state.afterNoMatch(retry, 21000, true, true), Action::Untracked);
+    QVERIFY(!state.dismiss(first));
+    QVERIFY(state.dismiss(retry));
+
+    // At the limit the final probe can still identify an existing child.
+    const auto finalProbe = state.begin(0);
+    QCOMPARE(state.tick(finalProbe, 15000), Action::Probe);
+    QCOMPARE(state.result(finalProbe, 444, false), Action::Adopt);
+    QCOMPARE(state.exited(finalProbe, 444), Action::Exited);
+
+    const auto nonMatchError = state.begin(22000);
+    QCOMPARE(state.tick(nonMatchError, 27000), Action::Probe);
+    QCOMPARE(state.afterNoMatch(nonMatchError, 27000, true, false), Action::Untracked);
+    const auto noIdentity = state.begin(28000);
+    QCOMPARE(state.result(noIdentity, -1, true), Action::Untracked);
+}
+
+void ShellGameTest::stopDuringExtension()
+{
+    ShellDiscoveryState state;
+    const auto token = state.begin(0);
+    QCOMPARE(state.tick(token, 5000), Action::Probe);
+    QCOMPARE(state.afterNoMatch(token, 5000, true, true), Action::None);
+    QCOMPARE(state.requestStop(5500), Action::Probe);
+    QCOMPARE(state.tick(token, 6010), Action::Probe);
+    QCOMPARE(state.result(token, 999, false), Action::Terminate);
+    QCOMPARE(state.exited(token, 999), Action::Exited);
+    const auto next = state.begin(7000);
+    QCOMPARE(state.afterNoMatch(token, 9000, true, true), Action::None);
+    QCOMPARE(state.result(token, 998, false), Action::None);
+    QCOMPARE(state.phase(), Phase::Searching);
+    QCOMPARE(state.result(next, 997, false), Action::Adopt);
+    QCOMPARE(state.lost(next, 997), Action::Untracked);
+    QVERIFY(!state.canRetry(true));
+    QCOMPARE(state.requestStop(8000), Action::None);
 }
 
 QTEST_GUILESS_MAIN(ShellGameTest)

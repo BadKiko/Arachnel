@@ -70,7 +70,7 @@ signals:
 private:
     void markRunning(const LibraryGame& game, qint64 processId, bool watchingOnlineFix,
                      const WineErrorWatchHints& watchHints,
-                     QSharedPointer<ShellGameLaunch> shellGame = {});
+                     QSharedPointer<ShellGameLaunch> shellGame, const QElapsedTimer& launchClock);
     void clearRunning(bool allowOnlineFixFallback, bool suppressQuickExitLog = false,
                      int exitCode = -1);
     void pollRunningGame();

@@ -308,6 +308,16 @@ ShellGameLaunch::~ShellGameLaunch()
 #endif
 }
 
+bool ShellGameLaunch::shellIsRunning() const
+{
+#if defined(Q_OS_WIN)
+    return canProbeAgain()
+           && WaitForSingleObject(reinterpret_cast<HANDLE>(m_shellHandle), 0) == WAIT_TIMEOUT;
+#else
+    return false;
+#endif
+}
+
 QString ShellGameLaunch::shellStatusSummary() const
 {
 #if defined(Q_OS_WIN)
@@ -343,6 +353,7 @@ qint64 ShellGameLaunch::tryAdoptGame()
 {
 #if defined(Q_OS_WIN)
     ++m_probeCount;
+    m_lastProbeWasNoMatch = false;
     m_lastChildren = m_lastUnreadable = m_lastPathMatches = m_lastEligible = 0;
     m_lastError = 0;
     if (m_ambiguous || !m_shellHandle || m_shellPid <= 0 || !m_shellCreated) {
@@ -419,6 +430,7 @@ qint64 ShellGameLaunch::tryAdoptGame()
         return -1;
     }
     if (!pid) {
+        m_lastProbeWasNoMatch = true;
         m_lastReason = QStringLiteral("no_match");
         return 0;
     }

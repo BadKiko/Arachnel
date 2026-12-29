@@ -30,6 +30,8 @@ public:
     qint64 tryAdoptGame();
     QString diagnosticSummary() const;
     QString shellStatusSummary() const;
+    bool shellIsRunning() const;
+    bool lastProbeWasNoMatch() const { return m_lastProbeWasNoMatch; }
     bool canProbeAgain() const {
         return !m_ambiguous && m_shellHandle && m_shellPid > 0 && m_shellCreated;
     }
@@ -40,6 +42,7 @@ private:
     quint64 m_shellCreated;
     QString m_program;
     bool m_ambiguous = false;
+    bool m_lastProbeWasNoMatch = false;
     int m_probeCount = 0;
     int m_lastChildren = 0;
     int m_lastUnreadable = 0;

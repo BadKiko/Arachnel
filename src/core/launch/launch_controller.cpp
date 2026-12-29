@@ -220,7 +220,8 @@ LaunchController::LaunchController(LibraryModel* library, SettingsStore* setting
 
 void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
                                    bool watchingOnlineFix, const WineErrorWatchHints& watchHints,
-                                   QSharedPointer<ShellGameLaunch> shellGame)
+                                   QSharedPointer<ShellGameLaunch> shellGame,
+                                   const QElapsedTimer& launchClock)
 {
     if (m_hooks.touchLastPlayed)
         m_hooks.touchLastPlayed(game.id);
@@ -232,8 +233,8 @@ void LaunchController::markRunning(const LibraryGame& game, qint64 processId,
     m_processId = processId;
     m_shellGame = std::move(shellGame);
     m_shellGameAdopted = false;
-    m_shellClock.start();
-    const quint64 discoveryToken = m_shellDiscovery.begin(m_shellClock.elapsed());
+    m_shellClock = launchClock;
+    const quint64 discoveryToken = m_shellDiscovery.begin(0);
     m_launchStartedAt = QDateTime::currentDateTime();
     m_watchingOnlineFix = watchingOnlineFix;
     m_watchHints = watchHints;
@@ -694,14 +695,22 @@ void LaunchController::pollRunningGame()
         }
         if (tick != Action::Probe)
             return;
+        // Observe the shell before taking the snapshot. If it has just exited,
+        // the subsequent snapshot is the final chance to identify its child.
+        const bool shellRunning = m_shellGame->shellIsRunning();
         const qint64 pid = m_shellGame->tryAdoptGame();
         const Action result = m_shellDiscovery.result(token, pid, pid < 0);
         if (result == Action::Untracked) {
             notifyUntracked();
             return;
         }
-        if (result != Action::Adopt && result != Action::Terminate)
+        if (result != Action::Adopt && result != Action::Terminate) {
+            if (pid == 0
+                && m_shellDiscovery.afterNoMatch(token, m_shellClock.elapsed(), shellRunning,
+                                                m_shellGame->lastProbeWasNoMatch()) == Action::Untracked)
+                notifyUntracked();
             return;
+        }
         m_processId = pid;
         m_shellGameAdopted = true;
         m_sawGameExecutable = true;
@@ -1229,6 +1238,8 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
         QString error;
         qint64 processId = 0;
         QSharedPointer<ShellGameLaunch> shellGame;
+        QElapsedTimer launchClock;
+        launchClock.start();
         if (!ProcessLauncher::launch(resolved, &error, &processId, launchLogFilePath(),
                                      !overlayBefore.enabled, &shellGame)) {
             logLine(QCoreApplication::translate("Core", "Failed to start process: %1")
@@ -1242,12 +1253,12 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
             }
             return;
         }
-        QTimer::singleShot(0, this, [this, gameCopy, processId, watchOnlineFix, watchHints, shellGame, generation]() {
+        QTimer::singleShot(0, this, [this, gameCopy, processId, watchOnlineFix, watchHints, shellGame, generation, launchClock]() {
             if (generation != m_launchGeneration) {
                 ProcessTracker::release(processId);
                 return;
             }
-            markRunning(gameCopy, processId, watchOnlineFix, watchHints, shellGame);
+            markRunning(gameCopy, processId, watchOnlineFix, watchHints, shellGame, launchClock);
         });
     });
 }
