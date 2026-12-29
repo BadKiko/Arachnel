@@ -16,14 +16,53 @@ MD.Pane {
         id: dismissDialog
         objectName: "dismissDialog"
         property string token: ""
+        parent: Overlay.overlay
         title: qsTr("Dismiss from panel?")
         modal: true
-        width: Math.min(420, root.width > 0 ? root.width : 420)
-        MD.Label {
-            width: dismissDialog.width - dismissDialog.horizontalPadding * 2
-            text: qsTr("The game may still be running. Arachnel will stop tracking it.")
-            wrapMode: Text.WordWrap
-            typescale: MD.Token.typescale.body_medium
+        width: Math.min(420, Math.max(0, parent ? parent.width - MD.Token.spacing.large * 2 : 420))
+
+        header: Item {
+            implicitHeight: dismissTitle.implicitHeight + MD.Token.spacing.large * 2
+
+            MD.Label {
+                id: dismissTitle
+                objectName: "dismissTitle"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: MD.Token.spacing.large
+                text: dismissDialog.title
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                typescale: MD.Token.typescale.headline_small
+                color: MD.Token.color.on_surface
+            }
+        }
+
+        contentItem: Flickable {
+            id: dismissContent
+            objectName: "dismissContent"
+            implicitHeight: Math.min(dismissMessage.implicitHeight,
+                                     Math.max(0, (dismissDialog.parent ? dismissDialog.parent.height : 0)
+                                              - 96 - dismissDialog.topPadding - dismissDialog.bottomPadding
+                                              - dismissDialog.header.implicitHeight
+                                              - dismissDialog.footer.implicitHeight))
+            contentWidth: width
+            contentHeight: dismissMessage.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            MD.Label {
+                id: dismissMessage
+                objectName: "dismissMessage"
+                width: dismissContent.width
+                text: qsTr("The game may still be running. Arachnel will stop tracking it.")
+                wrapMode: Text.Wrap
+                typescale: MD.Token.typescale.body_medium
+            }
+
+            ScrollBar.vertical: MD.ScrollBar { policy: ScrollBar.AsNeeded }
         }
         footer: Item {
             implicitHeight: dismissButtons.implicitHeight + MD.Token.spacing.medium
@@ -32,17 +71,56 @@ MD.Pane {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
+                horizontalPadding: 0
+                readonly property bool stacked: dismissCancel.implicitWidth + dismissConfirm.implicitWidth
+                                                + spacing > availableWidth
+
+                contentItem: ListView {
+                    model: dismissButtons.contentModel
+                    orientation: dismissButtons.stacked ? ListView.Vertical : ListView.Horizontal
+                    spacing: dismissButtons.spacing
+                    implicitWidth: dismissButtons.stacked
+                                   ? Math.max(dismissCancel.implicitWidth, dismissConfirm.implicitWidth)
+                                   : dismissCancel.implicitWidth + dismissConfirm.implicitWidth + spacing
+                    implicitHeight: dismissButtons.stacked
+                                    ? dismissCancel.implicitHeight + dismissConfirm.implicitHeight + spacing
+                                    : Math.max(dismissCancel.implicitHeight, dismissConfirm.implicitHeight)
+                    interactive: false
+                }
+
                 MD.Button {
+                    id: dismissCancel
                     objectName: "dismissCancel"
                     text: qsTr("Cancel")
                     mdState.type: MD.Enum.BtText
+                    width: Math.min(implicitWidth, dismissButtons.availableWidth)
+                    contentItem: MD.Label {
+                        text: dismissCancel.text
+                        color: dismissCancel.mdState.textColor
+                        opacity: dismissCancel.mdState.contentOpacity
+                        typescale: MD.Token.typescale.label_large
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                     onClicked: dismissDialog.close()
                 }
                 MD.Button {
+                    id: dismissConfirm
                     objectName: "dismissConfirm"
                     text: qsTr("Dismiss")
                     mdState.type: MD.Enum.BtFilled
+                    width: Math.min(implicitWidth, dismissButtons.availableWidth)
+                    contentItem: MD.Label {
+                        text: dismissConfirm.text
+                        color: dismissConfirm.mdState.textColor
+                        opacity: dismissConfirm.mdState.contentOpacity
+                        typescale: MD.Token.typescale.label_large
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
                     onClicked: {
                         const token = dismissDialog.token
@@ -53,6 +131,8 @@ MD.Pane {
             }
         }
     }
+
+    Component.onDestruction: dismissDialog.close()
 
     padding: MD.Token.spacing.small
     radius: MD.Token.shape.corner.large
