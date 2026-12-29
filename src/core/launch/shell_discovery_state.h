@@ -9,12 +9,15 @@ public:
     enum class Phase { Idle, Searching, Tracked, Untracked, Exited };
     enum class Action { None, Probe, Adopt, Terminate, Untracked, Exited };
     static constexpr qint64 WindowMs = 5000;
+    static constexpr qint64 InitialLimitMs = 15000;
 
     quint64 begin(qint64 now)
     {
         ++m_generation;
         m_phase = Phase::Searching;
         m_deadline = now + WindowMs;
+        m_initialLimit = now + InitialLimitMs;
+        m_initialSearch = true;
         m_stopRequested = false;
         m_identityLost = false;
         m_pid = 0;
@@ -23,11 +26,19 @@ public:
     Action tick(quint64 token, qint64 now) {
         if (token != m_generation || m_phase != Phase::Searching)
             return Action::None;
-        if (now >= m_deadline) {
-            m_phase = Phase::Untracked;
-            return Action::Untracked;
-        }
+        Q_UNUSED(now);
+        // Always perform one final identity probe before declaring uncertainty.
         return Action::Probe;
+    }
+    Action afterNoMatch(quint64 token, qint64 now, bool shellRunning, bool cleanNoMatch) {
+        if (token != m_generation || m_phase != Phase::Searching)
+            return Action::None;
+        if (now < m_deadline)
+            return Action::None;
+        if (m_initialSearch && now < m_initialLimit && shellRunning && cleanNoMatch)
+            return Action::None;
+        m_phase = Phase::Untracked;
+        return Action::Untracked;
     }
     Action result(quint64 token, qint64 pid, bool error) {
         if (token != m_generation || m_phase != Phase::Searching)
@@ -67,6 +78,7 @@ public:
         if (m_phase == Phase::Untracked) {
             ++m_generation;
             m_deadline = now + WindowMs;
+            m_initialSearch = false;
             m_phase = Phase::Searching;
         }
         return m_phase == Phase::Searching ? Action::Probe : Action::None;
@@ -76,6 +88,7 @@ public:
             return Action::None;
         ++m_generation;
         m_deadline = now + WindowMs;
+        m_initialSearch = false;
         m_stopRequested = false;
         m_phase = Phase::Searching;
         return Action::Probe;
@@ -105,7 +118,9 @@ private:
     Phase m_phase = Phase::Idle;
     quint64 m_generation = 0;
     qint64 m_deadline = 0;
+    qint64 m_initialLimit = 0;
     qint64 m_pid = 0;
+    bool m_initialSearch = false;
     bool m_stopRequested = false;
     bool m_identityLost = false;
 };
