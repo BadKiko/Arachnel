@@ -1805,6 +1805,34 @@
         <source>FreeTP torrent catalog - magnet links and add-ons</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Online Fix is off. The launch ended shortly after starting; no automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix вимкнено. Запуск завершився невдовзі після початку; автоматичний повтор не заплановано. Перевірте журнал запуску.</translation>
+    </message>
+    <message>
+        <source>The game process was not detected or exited soon after launch. Check the launch log.</source>
+        <translation>Процес гри не виявлено або він завершився невдовзі після запуску. Перевірте журнал запуску.</translation>
+    </message>
+    <message>
+        <source>Preparing to turn off Online Fix and schedule a retry. Check the launch log.</source>
+        <translation>Підготовка до вимкнення Online Fix і планування повторного запуску. Перевірте журнал запуску.</translation>
+    </message>
+    <message>
+        <source>Online Fix files detected; retry without it was not scheduled. Check the launch log.</source>
+        <translation>Виявлено файли Online Fix; повторний запуск без нього не заплановано. Перевірте журнал запуску.</translation>
+    </message>
+    <message>
+        <source>Online Fix files were detected. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Виявлено файли Online Fix. Автоматичний повтор не заплановано. Перевірте журнал запуску.</translation>
+    </message>
+    <message>
+        <source>A retry is planned after attempting to turn off Online Fix. Check the launch log.</source>
+        <translation>Після спроби вимкнути Online Fix заплановано повторний запуск. Перевірте журнал запуску.</translation>
+    </message>
+    <message>
+        <source>An error dialog was detected during launch. Check the launch log.</source>
+        <translation>Під час запуску виявлено вікно помилки. Перевірте журнал запуску.</translation>
+    </message>
 </context>
 <context>
     <name>CrashReportDialog</name>

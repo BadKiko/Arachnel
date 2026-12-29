@@ -1313,34 +1313,34 @@
     </message>
     <message>
         <location line="+47"/>
-        <source>Online Fix is off, and the game quit right after start. Turn it back on in game settings.</source>
-        <translation type="unfinished"></translation>
+        <source>Online Fix is off. The launch ended shortly after starting; no automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix est désactivé. Le lancement s'est terminé peu après son début ; aucune nouvelle tentative automatique n'a été prévue. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="-7"/>
         <location line="+304"/>
-        <source>Online Fix quit right after launch</source>
-        <translation type="unfinished"></translation>
+        <source>The game process was not detected or exited soon after launch. Check the launch log.</source>
+        <translation>Le processus du jeu n'a pas été détecté ou s'est terminé peu après le lancement. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="-268"/>
-        <source>Disabling Online Fix and launching without it</source>
-        <translation type="unfinished"></translation>
+        <source>Preparing to turn off Online Fix and schedule a retry. Check the launch log.</source>
+        <translation>Préparation de la désactivation d'Online Fix et de la planification d'une nouvelle tentative. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <source>This game needs Online Fix - not launching without it</source>
-        <translation type="unfinished"></translation>
+        <source>Online Fix files detected; retry without it was not scheduled. Check the launch log.</source>
+        <translation>Des fichiers Online Fix ont été détectés ; aucune nouvelle tentative sans eux n'a été prévue. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>This game needs Online Fix. It quit right after start.</source>
-        <translation type="unfinished"></translation>
+        <source>Online Fix files were detected. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Des fichiers Online Fix ont été détectés. Aucune nouvelle tentative automatique n'a été prévue. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <source>Online Fix failed to start this game - launched without it. You can turn Online Fix back on in game settings.</source>
-        <translation type="unfinished"></translation>
+        <source>A retry is planned after attempting to turn off Online Fix. Check the launch log.</source>
+        <translation>Une nouvelle tentative est prévue après avoir essayé de désactiver Online Fix. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="+112"/>
@@ -1355,8 +1355,8 @@
     </message>
     <message>
         <location line="+32"/>
-        <source>Online Fix showed an error dialog</source>
-        <translation type="unfinished"></translation>
+        <source>An error dialog was detected during launch. Check the launch log.</source>
+        <translation>Une boîte de dialogue d'erreur a été détectée pendant le lancement. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="+108"/>
