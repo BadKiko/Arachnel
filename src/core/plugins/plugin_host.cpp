@@ -95,7 +95,7 @@ PluginHost::~PluginHost()
 void PluginHost::unloadAll()
 {
     if (m_beforeUnload)
-        m_beforeUnload();
+        m_beforeUnload(false);
 
     const QStringList ids = m_plugins.keys();
     for (const QString& id : ids)
@@ -130,7 +130,7 @@ void PluginHost::unloadPlugin(const QString& pluginId)
     delete loaded;
 }
 
-void PluginHost::setBeforeUnloadHook(std::function<void()> hook)
+void PluginHost::setBeforeUnloadHook(std::function<void(bool)> hook)
 {
     m_beforeUnload = std::move(hook);
 }

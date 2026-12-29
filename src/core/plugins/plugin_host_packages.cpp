@@ -281,7 +281,13 @@ bool PluginHost::installFromArach(const QString& archivePath)
     // Unlock only this plugin's library before replacing files (do not tear down
     // every other source - that destroyed FreeTP's catalog and crashed on Linux).
     if (m_beforeUnload)
-        m_beforeUnload();
+        m_beforeUnload(false);
+    // The hook can invoke callbacks that start work or shut down the controller.
+    if (m_unloadBlocked && m_unloadBlocked()) {
+        m_installPostponed = true;
+        removePathRecursive(stagingRoot);
+        return false;
+    }
     unloadPlugin(id);
 
     if (QDir(targetRoot).exists()) {
@@ -351,9 +357,21 @@ bool PluginHost::uninstallPlugin(const QString& pluginId)
         return false;
     }
 
-    // Drop this plugin's library before deleting files (DLL/.so stay locked otherwise).
+    // The facade waits asynchronously. Check again on both sides of the hook:
+    // callbacks may have started work or shutdown since the last poll.
+    const auto removalBlocked = [this]() {
+        if (!m_removalBlocked || !m_removalBlocked())
+            return false;
+        m_lastError = QCoreApplication::translate(
+            "Core", "Plugin removal stopped because plugin work is still in progress.");
+        return true;
+    };
+    if (removalBlocked())
+        return false;
     if (m_beforeUnload)
-        m_beforeUnload();
+        m_beforeUnload(true);
+    if (removalBlocked())
+        return false;
     unloadPlugin(id);
 
     bool removedAny = false;

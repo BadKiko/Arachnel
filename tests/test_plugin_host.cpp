@@ -116,13 +116,29 @@ private slots:
         QCOMPARE(progress.status, QStringLiteral("downloading"));
     }
 
+    void finalDrainCanDetachBeforeHostDestruction()
+    {
+        int barriers = 0;
+        {
+            PluginHost host;
+            host.setBeforeUnloadHook([&](bool uninstallWithPostCheck) {
+                QVERIFY(!uninstallWithPostCheck);
+                ++barriers;
+            });
+            host.shutdownPlugins();
+            host.shutdownPlugins(); // Repeat shutdown still drains before detaching.
+            host.setBeforeUnloadHook({});
+        }
+        QCOMPARE(barriers, 2); // The child destructor cannot call back into its owner.
+    }
+
     void busyHostPostponesInsteadOfUnloading()
     {
         PluginHost host;
         QVERIFY2(host.installFromArach(package), qPrintable(host.lastError()));
         ISourcePlugin* before = host.plugin(QStringLiteral("fake"));
         bool unloadHookRan = false;
-        host.setBeforeUnloadHook([&]() { unloadHookRan = true; });
+        host.setBeforeUnloadHook([&](bool) { unloadHookRan = true; });
         host.setUnloadBlockedCheck([]() { return true; });
 
         QVERIFY(!host.installFromArach(package));

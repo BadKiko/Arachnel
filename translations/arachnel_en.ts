@@ -632,6 +632,18 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
+        <translation>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</translation>
+    </message>
+    <message>
+        <source>Plugin removal stopped because plugin work is still in progress.</source>
+        <translation>Plugin removal stopped because plugin work is still in progress.</translation>
+    </message>
+    <message>
+        <source>A plugin operation is still in progress.</source>
+        <translation>A plugin operation is still in progress.</translation>
+    </message>
+    <message>
         <location filename="../src/core/catalog/catalog_types.cpp" line="+212"/>
         <source>Game</source>
         <translation>Game</translation>

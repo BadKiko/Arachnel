@@ -151,6 +151,23 @@ void CoreController::destroyInstance()
     delete std::exchange(s_instance, nullptr);
 }
 
+CoreController::~CoreController()
+{
+    // QObject destroys its children after CoreController's members. Drain while
+    // those members still exist, then detach every host callback capturing this.
+    m_prepareShutdownDone = true;
+    m_pluginCallsBlocked = true;
+    if (m_pluginInstalls)
+        m_pluginInstalls->stop();
+    if (m_pluginHost) {
+        m_pluginHost->shutdownPlugins();
+        m_pluginHost->setBeforeUnloadHook({});
+        m_pluginHost->setUnloadBlockedCheck({});
+        m_pluginHost->setRemovalBlockedCheck({});
+        QObject::disconnect(m_pluginHost, nullptr, this, nullptr);
+    }
+}
+
 bool CoreController::catalogLoading() const
 {
     return m_catalogController && m_catalogController->catalogLoading();
@@ -268,7 +285,10 @@ CoreController::CoreController(QObject* parent)
             });
     initializeServices();
     connect(m_pluginHost, &PluginHost::pluginsChanged, this, [this]() {
-        m_pluginCallsBlocked = false;
+        if (m_prepareShutdownDone || m_applicationDataCleared)
+            return;
+        if (!m_pluginRemoveBusy)
+            m_pluginCallsBlocked = false;
         syncSourcesFromPlugins();
         pruneDisabledCatalogSources();
         // Don't rematch ~100k rows into a live GridView on every plugin list tweak.

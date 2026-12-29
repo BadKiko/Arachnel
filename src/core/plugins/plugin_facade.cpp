@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QPointer>
 #include <QSet>
 #include <QTimer>
 
@@ -148,13 +149,23 @@ bool CoreController::installPluginArach(const QUrl& fileUrl)
     return m_lastPluginError.isEmpty();
 }
 
+PluginRemovalActivity CoreController::pluginRemovalActivity() const
+{
+    PluginRemovalActivity activity;
+    activity.shutdown = m_prepareShutdownDone || m_applicationDataCleared;
+    activity.installing = m_pluginInstallBusy;
+    activity.addons = hasInFlightCatalogAddonEnrich();
+    activity.workers = m_pluginHost && m_pluginHost->hasInFlightPluginWorkers();
+    activity.catalog = m_catalogController && m_catalogController->hasInFlightPluginCatalogLoads();
+    activity.drainingCatalog = m_catalogController && m_catalogController->hasDrainingPluginCatalogLoads();
+    return activity;
+}
+
 bool CoreController::pluginCodeInUse() const
 {
-    return m_pluginRemoveBusy || hasInFlightCatalogAddonEnrich()
-        || (m_pluginHost && m_pluginHost->hasInFlightPluginWorkers())
-        || (m_catalogController
-            && (m_catalogController->hasInFlightPluginCatalogLoads()
-                || m_catalogController->hasDrainingPluginCatalogLoads()));
+    const auto activity = pluginRemovalActivity();
+    return m_pluginRemoveBusy || activity.shutdown || activity.catalog || activity.drainingCatalog
+        || activity.addons || activity.workers;
 }
 
 void CoreController::setupPluginInstallQueue()
@@ -177,20 +188,40 @@ void CoreController::setupPluginInstallQueue()
     if (m_pluginHost) {
         m_pluginHost->setUnloadBlockedCheck(
             [this]() { return m_prepareShutdownDone || pluginCodeInUse(); });
+        m_pluginHost->setRemovalBlockedCheck([this]() {
+            const auto activity = pluginRemovalActivity();
+            return activity.shutdown || activity.workInFlight();
+        });
     }
 }
 
 PluginInstallOutcome CoreController::attemptPluginInstall(const PluginInstallRequest& request)
 {
-    if (!m_pluginInstallBusy) {
-        m_pluginInstallBusy = true;
+    if (!m_pluginHost || m_pluginInstallBusy || m_pluginRemoveBusy || pluginCodeInUse())
+        return PluginInstallOutcome::Busy;
+    m_pluginInstallBusy = true;
+    QPointer<CoreController> self(this);
+    emit pluginInstallBusyChanged();
+    if (!self)
+        return PluginInstallOutcome::Busy;
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    if (!self)
+        return PluginInstallOutcome::Busy;
+    if (m_pluginRemoveBusy || pluginCodeInUse()) {
+        m_pluginInstallBusy = false;
         emit pluginInstallBusyChanged();
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        return PluginInstallOutcome::Busy;
     }
     const bool ok = m_pluginHost->installFromArach(request.path);
+    if (!self)
+        return PluginInstallOutcome::Busy;
+    if (!ok && !m_prepareShutdownDone && !m_applicationDataCleared && !m_pluginRemoveBusy)
+        m_pluginCallsBlocked = false;
     if (m_pluginInstallBusy) {
         m_pluginInstallBusy = false;
         emit pluginInstallBusyChanged();
+        if (!self)
+            return PluginInstallOutcome::Busy;
     }
     if (!ok && m_pluginHost->lastInstallPostponed())
         return PluginInstallOutcome::Busy;
@@ -212,51 +243,80 @@ PluginInstallOutcome CoreController::attemptPluginInstall(const PluginInstallReq
 
 bool CoreController::uninstallPlugin(const QString& pluginId)
 {
-    if (!m_pluginHost || m_pluginRemoveBusy)
+    if (!m_pluginHost || m_pluginRemoveBusy || m_prepareShutdownDone || m_applicationDataCleared)
         return false;
+    if (m_pluginInstallBusy) {
+        showNotice(QCoreApplication::translate("Core", "A plugin operation is still in progress."));
+        return false;
+    }
 
-    // Unloading the library must wait for every catalog load / install worker that is still
-    // running code from it. Waiting on the GUI thread (what PluginHost::uninstallPlugin does
-    // through its before-unload hook) froze the whole window for as long as a catalog parse
-    // or download lasted - several seconds on a fresh start. So: stop new work, let the
-    // running work drain while the event loop keeps running, then do the removal.
+    // Block new calls before notifying the UI. Existing loads remain attached so a
+    // timed-out attempt does not discard their results.
     m_pluginRemoveBusy = true;
-    emit pluginRemoveBusyChanged();
     m_pluginCallsBlocked = true;
-    if (m_catalogController)
-        m_catalogController->detachInFlightPluginCatalogLoads();
+    QPointer<CoreController> self(this);
+    emit pluginRemoveBusyChanged();
+    if (!self)
+        return false;
+    if (m_prepareShutdownDone || m_applicationDataCleared) {
+        m_pluginRemoveBusy = false;
+        emit pluginRemoveBusyChanged();
+        return false;
+    }
 
     auto* poll = new QTimer(this);
     poll->setInterval(50);
-    auto* waited = new QElapsedTimer;
-    waited->start();
+    QElapsedTimer waited;
+    waited.start();
     connect(poll, &QTimer::timeout, this, [this, poll, waited, pluginId]() {
-        const bool busy = hasInFlightCatalogAddonEnrich() || m_pluginHost->hasInFlightPluginWorkers()
-                          || (m_catalogController && m_catalogController->hasDrainingPluginCatalogLoads());
-        // Give up waiting after 30 s rather than leaving the overlay up forever; the removal
-        // below still waits for whatever is left, as it always did.
-        if (busy && waited->elapsed() < 30000)
+        const auto decision = pluginRemovalDecision(pluginRemovalActivity(), waited.elapsed());
+        if (decision == PluginRemovalDecision::Wait)
             return;
         poll->stop();
         poll->deleteLater();
-        delete waited;
-
-        // A queued package must not bring the plugin back.
-        if (m_pluginInstalls)
-            m_pluginInstalls->discard(pluginId);
-        const bool ok = m_pluginHost->uninstallPlugin(pluginId);
-        m_lastPluginError = ok ? QString() : m_pluginHost->lastError();
-        emit lastPluginErrorChanged();
-        if (ok) {
-            showNotice(QCoreApplication::translate("Core", "Plugin removed"));
-            // pluginsChanged already emitted from PluginHost::uninstallPlugin.
-        } else {
-            m_pluginCallsBlocked = false;
-            showNotice(QCoreApplication::translate("Core", "Could not remove plugin: %1")
-                           .arg(m_lastPluginError));
+        if (decision == PluginRemovalDecision::Cancel || decision == PluginRemovalDecision::TimedOut) {
+            const bool timedOut = decision == PluginRemovalDecision::TimedOut;
+            if (timedOut)
+                m_lastPluginError = QCoreApplication::translate(
+                    "Core", "Plugin removal timed out while plugin work is still in progress. Try again after it finishes.");
+            m_pluginRemoveBusy = false;
+            if (!m_prepareShutdownDone && !m_applicationDataCleared)
+                m_pluginCallsBlocked = false;
+            QPointer<CoreController> self(this);
+            if (timedOut) {
+                emit lastPluginErrorChanged();
+                if (!self)
+                    return;
+            }
+            emit pluginRemoveBusyChanged();
+            if (self && timedOut && !m_prepareShutdownDone && !m_applicationDataCleared)
+                showNotice(m_lastPluginError);
+            return;
         }
+
+        QPointer<CoreController> self(this);
+        const bool ok = m_pluginHost->uninstallPlugin(pluginId);
+        if (!self)
+            return;
+        // Discard only after success: on timeout or refusal the queued work is retained.
+        if (ok && m_pluginInstalls)
+            m_pluginInstalls->discard(pluginId);
+        if (!self)
+            return;
+        m_lastPluginError = ok ? QString() : m_pluginHost->lastError();
         m_pluginRemoveBusy = false;
+        if (!m_prepareShutdownDone && !m_applicationDataCleared)
+            m_pluginCallsBlocked = false;
+        emit lastPluginErrorChanged();
+        if (!self)
+            return;
         emit pluginRemoveBusyChanged();
+        if (!self || m_prepareShutdownDone || m_applicationDataCleared)
+            return;
+        if (ok)
+            showNotice(QCoreApplication::translate("Core", "Plugin removed"));
+        else
+            showNotice(QCoreApplication::translate("Core", "Could not remove plugin: %1").arg(m_lastPluginError));
     });
     poll->start();
     return true;
@@ -294,15 +354,13 @@ void CoreController::scheduleOfficialPluginAutoUpdate()
 
 void CoreController::runOfficialPluginAutoUpdate()
 {
-    if (!m_pluginCatalog || !m_pluginHost || m_autoUpdatingOfficialPlugins)
+    if (!m_pluginCatalog || !m_pluginHost || m_autoUpdatingOfficialPlugins
+        || m_prepareShutdownDone || m_applicationDataCleared)
         return;
 
     // Don't unload plugin DLLs while QtConcurrent is still inside plugin code.
-    if ((m_catalogController
-         && (m_catalogController->catalogLoading()
-             || m_catalogController->hasInFlightPluginCatalogLoads()))
-        || hasInFlightCatalogAddonEnrich()
-        || (m_pluginHost && m_pluginHost->hasInFlightPluginWorkers())) {
+    if (pluginCodeInUse() || m_pluginInstallBusy
+        || (m_catalogController && m_catalogController->catalogLoading())) {
         QTimer::singleShot(1500, this, &CoreController::runOfficialPluginAutoUpdate);
         return;
     }
@@ -433,8 +491,12 @@ void CoreController::openPluginsFolder()
 
 void CoreController::rescanPlugins()
 {
-    if (!m_pluginHost)
+    if (!m_pluginHost || m_prepareShutdownDone || m_applicationDataCleared)
         return;
+    if (m_pluginInstallBusy || pluginCodeInUse()) {
+        showNotice(QCoreApplication::translate("Core", "A plugin operation is still in progress."));
+        return;
+    }
     m_pluginHost->scan();
 }
 

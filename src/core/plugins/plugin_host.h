@@ -88,6 +88,7 @@ public:
     /** Asked just before installFromArach unloads; true postpones the install. */
     void setUnloadBlockedCheck(std::function<bool()> check) { m_unloadBlocked = std::move(check); }
     bool lastInstallPostponed() const { return m_installPostponed; }
+    void setRemovalBlockedCheck(std::function<bool()> check) { m_removalBlocked = std::move(check); }
 
     using InstallCallback = std::function<void(const InstallResult&)>;
     using OwnedProgressCallback = std::function<void(const OwnedDownloadProgress&)>;
@@ -100,7 +101,7 @@ public:
     void setOwnedDownloadPaused(const QString& pluginId, const QString& jobId, bool paused);
 
     /** Called immediately before unloading plugin DLLs (wait for catalog futures). */
-    void setBeforeUnloadHook(std::function<void()> hook);
+    void setBeforeUnloadHook(std::function<void(bool)> hook);
     /** Block until install / owned-download workers leave plugin code. */
     void waitForInFlightPluginWorkers();
     bool hasInFlightPluginWorkers() const;
@@ -143,8 +144,9 @@ private:
     QHash<QString, LoadedPlugin*> m_plugins;
     QString m_lastError;
     QString m_lastLoadRejectReason;
-    std::function<void()> m_beforeUnload;
+    std::function<void(bool)> m_beforeUnload;
     std::function<bool()> m_unloadBlocked;
+    std::function<bool()> m_removalBlocked;
     bool m_installPostponed = false;
     int m_scanDepth = 0;
     mutable QMutex m_pluginWorkerMutex;
