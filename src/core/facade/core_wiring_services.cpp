@@ -139,19 +139,27 @@ void CoreController::initializeServices()
     if (m_catalogFilters)
         m_catalogFilters->setCacheLock(&m_catalogCacheLock);
     if (m_pluginHost) {
-        m_pluginHost->setBeforeUnloadHook([this]() {
+        m_pluginHost->setBeforeUnloadHook([this](bool uninstallWithPostCheck) {
             m_pluginCallsBlocked = true;
+            const auto mayDefer = [this, uninstallWithPostCheck]() {
+                return pluginUnloadMayDefer(uninstallWithPostCheck,
+                    m_prepareShutdownDone || m_applicationDataCleared,
+                    pluginRemovalActivity().workInFlight());
+            };
             waitForCatalogAddonEnrich();
+            const bool shortDrain = uninstallWithPostCheck && !m_prepareShutdownDone
+                && !m_applicationDataCleared;
             if (m_catalogController)
-                m_catalogController->waitForInFlightPluginCatalogLoads(!m_pluginRemoveBusy);
-            // A synchronous loading-state callback may start new work. During
-            // removal let the host's post-hook check refuse unload without waiting.
-            if (m_pluginRemoveBusy && pluginRemovalActivity().workInFlight())
+                m_catalogController->waitForInFlightPluginCatalogLoads(!shortDrain);
+            // A loading-state callback can start shutdown or new work. Only this
+            // uninstall call has a post-hook check capable of refusing the unload.
+            if (mayDefer())
                 return;
+            if (shortDrain && (m_prepareShutdownDone || m_applicationDataCleared) && m_catalogController)
+                m_catalogController->waitForInFlightPluginCatalogLoads();
             waitForCatalogAddonEnrich();
-            if (m_pluginRemoveBusy && pluginRemovalActivity().workInFlight())
+            if (mayDefer())
                 return;
-            // Install / owned-download workers still hold ISourcePlugin* into the DSO.
             m_pluginHost->waitForInFlightPluginWorkers();
         });
     }

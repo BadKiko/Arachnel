@@ -87,6 +87,21 @@ private slots:
         QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Cancel);
     }
 
+    void shutdownWhileRemovalWaitsForWorkerRequiresFullBarrier()
+    {
+        PluginRemovalActivity activity;
+        activity.workers = true;
+        QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Wait);
+        QVERIFY(pluginUnloadMayDefer(true, false, activity.workInFlight()));
+        // A shutdown/unloadAll hook has no post-check, even while removal is pending.
+        activity.shutdown = true;
+        QCOMPARE(pluginRemovalDecision(activity, 0), PluginRemovalDecision::Cancel);
+        QVERIFY(!pluginUnloadMayDefer(false, activity.shutdown, activity.workInFlight()));
+        // Shutdown can also begin during the uninstall hook itself.
+        QVERIFY(!pluginUnloadMayDefer(true, activity.shutdown, activity.workInFlight()));
+        QVERIFY(!pluginUnloadMayDefer(false, false, activity.workInFlight()));
+    }
+
     void removalRechecksAfterCallbackAndKeepsQueuedWork()
     {
         Fake fake;

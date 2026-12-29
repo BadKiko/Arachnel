@@ -215,17 +215,16 @@ PluginInstallOutcome CoreController::attemptPluginInstall(const PluginInstallReq
     const bool ok = m_pluginHost->installFromArach(request.path);
     if (!self)
         return PluginInstallOutcome::Busy;
+    if (!ok && !m_prepareShutdownDone && !m_applicationDataCleared && !m_pluginRemoveBusy)
+        m_pluginCallsBlocked = false;
     if (m_pluginInstallBusy) {
         m_pluginInstallBusy = false;
         emit pluginInstallBusyChanged();
         if (!self)
             return PluginInstallOutcome::Busy;
     }
-    if (!ok && m_pluginHost->lastInstallPostponed()) {
-        if (!m_prepareShutdownDone && !m_applicationDataCleared && !m_pluginRemoveBusy)
-            m_pluginCallsBlocked = false;
+    if (!ok && m_pluginHost->lastInstallPostponed())
         return PluginInstallOutcome::Busy;
-    }
 
     m_lastPluginError = ok ? QString() : m_pluginHost->lastError();
     emit lastPluginErrorChanged();
