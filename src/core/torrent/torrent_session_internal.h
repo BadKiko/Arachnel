@@ -1,7 +1,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
-#include <QEventLoop>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QHash>
 #include <QPointer>
@@ -93,6 +93,15 @@ struct TorrentSession::Impl
     QHash<QString, quint64> jobGenerations;
     quint64 nextJobGeneration = 0;
     QVector<lt::torrent_handle> retiringHandles;
+    struct ResumeRequest {
+        lt::torrent_handle handle;
+        quint64 generation = 0;
+    };
+    QHash<QString, ResumeRequest> pendingResume;
+    QHash<QString, quint64> shutdownResumeRefresh;
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    int testResumeWaitMs = 2000;
+#endif
 
     // Last values sent through torrentProgress(): an unchanged tick (paused, stalled, idle
     // seeding) is not re-emitted.
@@ -122,6 +131,8 @@ struct TorrentSession::Impl
         metadataStallSinceMs.remove(jobId);
         lastPeerRefreshMs.remove(jobId);
         lastProgress.remove(jobId);
+        pendingResume.remove(jobId);
+        shutdownResumeRefresh.remove(jobId);
         if (!keepGeneration)
             jobGenerations.remove(jobId);
     }
@@ -133,6 +144,29 @@ struct TorrentSession::Impl
                 return true;
         }
         return false;
+    }
+
+    QStringList takeResumeJobs(const lt::torrent_handle& handle)
+    {
+        QStringList jobIds;
+        for (auto it = pendingResume.begin(); it != pendingResume.end();) {
+            if (it->handle != handle) {
+                ++it;
+                continue;
+            }
+            const QString jobId = it.key();
+            const quint64 generation = it->generation;
+            it = pendingResume.erase(it);
+            if (handles.contains(jobId) && handles.value(jobId) == handle
+                && jobGenerations.value(jobId) == generation && generation != 0)
+                jobIds.append(jobId);
+        }
+        return jobIds;
+    }
+
+    QStringList takeFailedResumeJobs(const lt::torrent_handle& handle)
+    {
+        return takeResumeJobs(handle);
     }
 
     void pruneRetiringHandles()

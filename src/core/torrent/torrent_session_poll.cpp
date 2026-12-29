@@ -1,5 +1,6 @@
 #include "torrent_session.h"
 
+#include "torrent_resume_io.h"
 #include "torrent_settings.h"
 #include "torrent_session_internal.h"
 
@@ -57,19 +58,41 @@ void TorrentSession::pollAlerts()
         }
     };
 
+    const auto refreshShutdownRequests = [this, impl](const QStringList& jobIds) {
+        if (!m_shuttingDown)
+            return;
+        for (const QString& jobId : jobIds) {
+            const quint64 generation = impl->shutdownResumeRefresh.take(jobId);
+            if (generation != 0 && impl->jobGenerations.value(jobId) == generation)
+                requestResumeSave(jobId);
+        }
+    };
+
     std::vector<lt::alert*> alerts;
     impl->session.pop_alerts(&alerts);
     for (lt::alert* alert : alerts) {
         if (auto* resume = lt::alert_cast<lt::save_resume_data_alert>(alert)) {
-            const QStringList jobIds = jobsForHandle(resume->handle);
+            const QStringList jobIds = impl->takeResumeJobs(resume->handle);
             if (!jobIds.isEmpty()) {
                 const std::vector<char> buffer = lt::write_resume_data_buf(resume->params);
-                for (const QString& jobId : jobIds) {
-                    QFile file(resumeFilePath(jobId));
-                    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                        file.write(buffer.data(), static_cast<qint64>(buffer.size()));
+                if (buffer.empty()) {
+                    qWarning("Torrent resume data could not be generated");
+                } else {
+                    const QByteArray data(buffer.data(), static_cast<qsizetype>(buffer.size()));
+                    for (const QString& jobId : jobIds) {
+                        if (!writeResumeAtomically(resumeFilePath(jobId), data))
+                            qWarning("Torrent resume save could not be committed");
+                    }
                 }
             }
+            refreshShutdownRequests(jobIds);
+            continue;
+        }
+        if (auto* failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert)) {
+            const QStringList jobIds = impl->takeFailedResumeJobs(failed->handle);
+            if (!jobIds.isEmpty())
+                qWarning("Torrent resume data could not be generated");
+            refreshShutdownRequests(jobIds);
             continue;
         }
         if (auto* meta = lt::alert_cast<lt::metadata_received_alert>(alert)) {
@@ -177,6 +200,10 @@ void TorrentSession::pollAlerts()
         }
     }
     m_polling = false;
+    if (m_shutdownDeferred) {
+        m_shutdownDeferred = false;
+        finishShutdown();
+    }
 }
 
 } // namespace arachnel::core

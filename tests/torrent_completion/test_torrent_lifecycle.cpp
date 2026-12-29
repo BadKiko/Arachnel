@@ -7,6 +7,7 @@
 #include <libtorrent/torrent_info.hpp>
 #include <memory>
 
+#include "torrent_resume_io.h"
 #define private public
 #include "torrent_session.h"
 #undef private
@@ -19,6 +20,179 @@ class TorrentLifecycleTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void resumeAtomicWritePreservesOldData()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("old.resume"));
+        QFile old(path);
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        QCOMPARE(old.write("old"), qint64(3));
+        old.close();
+
+        const QByteArray replacement("replacement");
+        QVERIFY(!writeResumeAtomically(path, replacement,
+            [](QIODevice& file, const QByteArray& bytes) { return file.write(bytes.constData(), 2); }));
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("old"));
+        old.close();
+
+        const QString occupied = dir.filePath(QStringLiteral("occupied"));
+        QVERIFY(QDir().mkpath(occupied));
+        QFile marker(QDir(occupied).filePath(QStringLiteral("marker")));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write("keep"), qint64(4));
+        marker.close();
+        QVERIFY(!writeResumeAtomically(occupied, replacement));
+        QVERIFY(marker.open(QIODevice::ReadOnly));
+        QCOMPARE(marker.readAll(), QByteArray("keep"));
+        marker.close();
+
+        QVERIFY(writeResumeAtomically(path, replacement));
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), replacement);
+    }
+
+    void pendingResumeTracksAttemptAndCancellation()
+    {
+        TorrentSession session;
+        const QString id = QStringLiteral("resume-attempt-test");
+        const lt::torrent_handle handle;
+        session.m_impl->handles.insert(id, handle);
+        session.m_impl->jobGenerations.insert(id, 1);
+        session.m_impl->pendingResume.insert(id, {handle, 1});
+        QCOMPARE(session.m_impl->takeResumeJobs(handle), QStringList({id}));
+        QVERIFY(session.m_impl->pendingResume.isEmpty());
+
+        // The failure-alert path must consume a request exactly once.
+        session.m_impl->pendingResume.insert(id, {handle, 1});
+        QCOMPARE(session.m_impl->takeFailedResumeJobs(handle), QStringList({id}));
+        QVERIFY(session.m_impl->takeFailedResumeJobs(handle).isEmpty());
+        QVERIFY(session.m_impl->pendingResume.isEmpty());
+
+        session.m_impl->pendingResume.insert(id, {handle, 1});
+        session.m_impl->jobGenerations.insert(id, 2);
+        QVERIFY(session.m_impl->takeResumeJobs(handle).isEmpty());
+        QVERIFY(session.m_impl->pendingResume.isEmpty());
+
+        const QString resumePath = session.resumeFilePath(id);
+        QFile resume(resumePath);
+        QVERIFY(resume.open(QIODevice::WriteOnly));
+        QCOMPARE(resume.write("old"), qint64(3));
+        resume.close();
+        session.m_impl->pendingResume.insert(id, {handle, 2});
+        session.cancel(id, false);
+        QVERIFY(session.m_impl->pendingResume.isEmpty());
+        QVERIFY(session.m_impl->takeResumeJobs(handle).isEmpty());
+        QVERIFY(!QFile::exists(resumePath));
+    }
+
+    void shutdownTimesOutOnlyOutstandingRequest()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        TorrentSession session;
+        const QString id = QStringLiteral("resume-timeout-test");
+        const QString magnet = QStringLiteral(
+            "magnet:?xt=urn:btih:1123456789012345678901234567890123456789");
+        QVERIFY(session.addJob(id, magnet, dir.path()));
+        const lt::torrent_handle handle = session.m_impl->handles.value(id);
+        QVERIFY(handle.is_valid());
+        const quint64 generation = session.m_impl->jobGenerations.value(id);
+        QFile old(session.resumeFilePath(id));
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        QCOMPARE(old.write("old"), qint64(3));
+        old.close();
+        // Simulate an outstanding libtorrent request that never produces an alert.
+        session.m_impl->pendingResume.insert(id, {handle, generation});
+        session.m_impl->testResumeWaitMs = 30;
+        bool guiEventProcessed = false;
+        QTimer::singleShot(0, &session, [&] { guiEventProcessed = true; });
+        QElapsedTimer elapsed;
+        elapsed.start();
+        session.shutdown();
+        QVERIFY(elapsed.elapsed() < 5000);
+        QVERIFY(!guiEventProcessed);
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("old"));
+    }
+
+    void resumeAlertForAnotherHandleDoesNotConsumeRequest()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        TorrentSession session;
+        const QString first = QStringLiteral("resume-handle-first");
+        const QString second = QStringLiteral("resume-handle-second");
+        QVERIFY(session.addJob(first, QStringLiteral(
+            "magnet:?xt=urn:btih:2123456789012345678901234567890123456789"), dir.path()));
+        QVERIFY(session.addJob(second, QStringLiteral(
+            "magnet:?xt=urn:btih:3123456789012345678901234567890123456789"), dir.path()));
+        const auto firstHandle = session.m_impl->handles.value(first);
+        const auto secondHandle = session.m_impl->handles.value(second);
+        QVERIFY(firstHandle.is_valid());
+        QVERIFY(secondHandle.is_valid());
+        session.m_impl->pendingResume.insert(
+            first, {firstHandle, session.m_impl->jobGenerations.value(first)});
+        QVERIFY(session.m_impl->takeResumeJobs(secondHandle).isEmpty());
+        QVERIFY(session.m_impl->pendingResume.contains(first));
+        session.cancel(first, false);
+        QVERIFY(session.m_impl->takeResumeJobs(firstHandle).isEmpty());
+        session.cancel(second, false);
+    }
+
+    void shutdownWaitsForResumeAlert()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray payload("resume fixture");
+        QByteArray metainfo("d4:infod6:lengthi");
+        metainfo += QByteArray::number(payload.size());
+        metainfo += "e4:name11:payload.bin12:piece lengthi16384e6:pieces20:";
+        metainfo += QCryptographicHash::hash(payload, QCryptographicHash::Sha1);
+        metainfo += "ee";
+        const QString torrentPath = dir.filePath(QStringLiteral("resume.torrent"));
+        QFile torrentFile(torrentPath);
+        QVERIFY(torrentFile.open(QIODevice::WriteOnly));
+        QCOMPARE(torrentFile.write(metainfo), qint64(metainfo.size()));
+        torrentFile.close();
+
+        TorrentSession session;
+        lt::error_code error;
+        auto info = std::make_shared<lt::torrent_info>(torrentPath.toStdString(), error);
+        QVERIFY(!error);
+        lt::add_torrent_params params;
+        params.ti = info;
+        params.save_path = dir.path().toStdString();
+        params.flags |= lt::torrent_flags::paused;
+        params.flags &= ~lt::torrent_flags::auto_managed;
+        const auto handle = session.m_impl->session.add_torrent(params, error);
+        QVERIFY(!error);
+        QVERIFY(handle.is_valid());
+        const QString id = QStringLiteral("resume-success-test");
+        session.m_impl->handles.insert(id, handle);
+        session.m_impl->jobGenerations.insert(id, ++session.m_impl->nextJobGeneration);
+        session.m_impl->pausedJobs.insert(id);
+        const QString resumePath = session.resumeFilePath(id);
+        QFile old(resumePath);
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        QCOMPARE(old.write("old"), qint64(3));
+        old.close();
+        session.requestResumeSave(id);
+        QCOMPARE(session.m_testResumeRequests, 1);
+        session.shutdown();
+        // The outstanding periodic request is followed by a fresh shutdown request.
+        QCOMPARE(session.m_testResumeRequests, 2);
+
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        const QByteArray data = old.readAll();
+        old.close();
+        QVERIFY(data != QByteArray("old"));
+        auto saved = lt::read_resume_data(lt::span<char const>(data.constData(), data.size()), error);
+        QVERIFY(!error);
+        QVERIFY(saved.info_hashes.has_v1());
+    }
+
     void activeTimersAreNotRestarted()
     {
         TorrentSession session;
@@ -84,8 +258,16 @@ private slots:
         QVERIFY(!settings.get_bool(lt::settings_pack::enable_outgoing_utp));
     }
 
+    void completedTorrentIsReleasedOnce_data()
+    {
+        QTest::addColumn<bool>("shutdownDuringCallback");
+        QTest::newRow("reentrant-poll") << false;
+        QTest::newRow("reentrant-shutdown") << true;
+    }
+
     void completedTorrentIsReleasedOnce()
     {
+        QFETCH(bool, shutdownDuringCallback);
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QByteArray payload("local synthetic torrent payload");
@@ -141,6 +323,8 @@ private slots:
                         && !session.m_impl->lastPeerRefreshMs.contains(jobId)
                         && !session.m_impl->metadataStallSinceMs.contains(jobId);
                     session.pollAlerts();
+                    if (shutdownDuringCallback)
+                        session.shutdown();
                 });
         session.pollAlerts();
         QCOMPARE(finished.size(), 1);
@@ -150,7 +334,11 @@ private slots:
         QCOMPARE(failed.size(), 0);
         session.pollAlerts();
         QCOMPARE(finished.size(), 1);
-        QTRY_VERIFY_WITH_TIMEOUT(session.m_impl->session.get_torrents().empty(), 5000);
+        if (shutdownDuringCallback) {
+            QVERIFY(!session.isAvailable());
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(session.m_impl->session.get_torrents().empty(), 5000);
+        }
         QVERIFY(payloadFile.open(QIODevice::ReadOnly));
         QCOMPARE(payloadFile.readAll(), payload);
         QVERIFY(QFile::exists(torrentPath));

@@ -6,6 +6,8 @@
 #include <QTemporaryDir>
 #endif
 
+#include <chrono>
+
 #include "torrent_session_internal.h"
 
 #ifdef ARACHNEL_TORRENT_ISOLATED_TEST
@@ -67,9 +69,19 @@ void TorrentSession::shutdown()
 
     m_shuttingDown = true;
     updateIdleTimers();
+    if (m_polling) {
+        m_shutdownDeferred = true;
+        return;
+    }
+    finishShutdown();
+}
+
+void TorrentSession::finishShutdown()
+{
+    if (!m_impl)
+        return;
     QPointer<TorrentSession> guard(this);
-    if (!m_polling && QCoreApplication::instance())
-        flushResumeData();
+    flushResumeData();
     if (!guard)
         return;
 
@@ -101,8 +113,28 @@ void TorrentSession::requestResumeSave(const QString& jobId)
     if (!m_impl)
         return;
     const lt::torrent_handle handle = m_impl->handles.value(jobId);
-    if (handle.is_valid())
+    const quint64 generation = m_impl->jobGenerations.value(jobId);
+    if (!handle.is_valid() || generation == 0)
+        return;
+    const auto existing = m_impl->pendingResume.constFind(jobId);
+    if (existing != m_impl->pendingResume.cend() && existing->handle == handle
+        && existing->generation == generation)
+        return;
+    m_impl->pendingResume.remove(jobId);
+    bool alreadyRequested = false;
+    for (auto it = m_impl->pendingResume.cbegin(); it != m_impl->pendingResume.cend(); ++it) {
+        if (it->handle == handle) {
+            alreadyRequested = true;
+            break;
+        }
+    }
+    m_impl->pendingResume.insert(jobId, {handle, generation});
+    if (!alreadyRequested) {
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+        ++m_testResumeRequests;
+#endif
         handle.save_resume_data(lt::torrent_handle::save_info_dict);
+    }
 }
 
 void TorrentSession::saveAllResumeData()
@@ -115,23 +147,46 @@ void TorrentSession::saveAllResumeData()
 
 void TorrentSession::flushResumeData()
 {
-    if (!m_impl)
+    if (!m_impl || m_flushingResume)
         return;
 
-    QPointer<TorrentSession> guard(this);
+    if (m_shuttingDown) {
+        // An older periodic request may predate the final shutdown snapshot.
+        for (auto it = m_impl->pendingResume.cbegin(); it != m_impl->pendingResume.cend(); ++it) {
+            if (m_impl->jobGenerations.value(it.key()) == it->generation)
+                m_impl->shutdownResumeRefresh.insert(it.key(), it->generation);
+        }
+    }
     saveAllResumeData();
-    for (int i = 0; i < 40; ++i) {
+    // Outside shutdown the normal poll timer processes the requests asynchronously.
+    if (!m_shuttingDown)
+        return;
+
+    m_flushingResume = true;
+    QPointer<TorrentSession> guard(this);
+    QElapsedTimer elapsed;
+    elapsed.start();
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    const int waitBudgetMs = m_impl->testResumeWaitMs;
+#else
+    constexpr int waitBudgetMs = 2000;
+#endif
+    while (m_impl) {
         pollAlerts();
         if (!guard)
             return;
         if (!m_impl)
-            return;
-        if (!QCoreApplication::instance())
             break;
-        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 25);
-        if (!guard)
-            return;
+        if (m_impl->pendingResume.isEmpty())
+            break;
+        const qint64 remaining = waitBudgetMs - elapsed.elapsed();
+        if (remaining <= 0)
+            break;
+        m_impl->session.wait_for_alert(std::chrono::milliseconds(remaining));
     }
+    if (m_impl && !m_impl->pendingResume.isEmpty())
+        qWarning("Torrent resume save did not finish before shutdown");
+    m_flushingResume = false;
 }
 
 void TorrentSession::removeResumeFile(const QString& jobId)

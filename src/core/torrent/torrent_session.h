@@ -48,6 +48,7 @@ private:
     QString resumeFilePath(const QString& jobId) const;
     void requestResumeSave(const QString& jobId);
     void updateIdleTimers();
+    void finishShutdown();
 
     struct Impl;
     std::unique_ptr<Impl> m_impl;
@@ -56,6 +57,11 @@ private:
     bool m_available = true;
     bool m_polling = false;
     bool m_shuttingDown = false;
+    bool m_shutdownDeferred = false;
+    bool m_flushingResume = false;
+#ifdef ARACHNEL_TORRENT_ISOLATED_TEST
+    int m_testResumeRequests = 0;
+#endif
 };
 
 } // namespace arachnel::core
