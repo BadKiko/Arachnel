@@ -1341,34 +1341,34 @@
     </message>
     <message>
         <location line="+47"/>
-        <source>Online Fix is off, and the game quit right after start. Turn it back on in game settings.</source>
-        <translation>Online Fix is off, and the game quit right after start. Turn it back on in game settings.</translation>
+        <source>Online Fix is off. The launch ended soon after starting. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix is off. The launch ended soon after starting. No automatic retry was scheduled. Check the launch log.</translation>
     </message>
     <message>
         <location line="-7"/>
         <location line="+304"/>
-        <source>Online Fix quit right after launch</source>
-        <translation>Online Fix quit right after launch</translation>
+        <source>The tracked launch ended soon after starting.</source>
+        <translation>The tracked launch ended soon after starting.</translation>
     </message>
     <message>
         <location line="-268"/>
-        <source>Disabling Online Fix and launching without it</source>
-        <translation>Disabling Online Fix and launching without it</translation>
+        <source>Preparing to turn off Online Fix and schedule a retry.</source>
+        <translation>Preparing to turn off Online Fix and schedule a retry.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <source>This game needs Online Fix - not launching without it</source>
-        <translation>This game needs Online Fix - not launching without it</translation>
+        <source>Online Fix files detected. Retry without it was not scheduled.</source>
+        <translation>Online Fix files detected. Retry without it was not scheduled.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>This game needs Online Fix. It quit right after start.</source>
-        <translation>This game needs Online Fix. It quit right after start.</translation>
+        <source>Online Fix files were detected. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix files were detected. No automatic retry was scheduled. Check the launch log.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <source>Online Fix failed to start this game - launched without it. You can turn Online Fix back on in game settings.</source>
-        <translation>Online Fix failed to start this game - launched without it. You can turn Online Fix back on in game settings.</translation>
+        <source>A retry is planned after attempting to turn off Online Fix. Check the launch log.</source>
+        <translation>A retry is planned after attempting to turn off Online Fix. Check the launch log.</translation>
     </message>
     <message>
         <location line="+112"/>
@@ -1383,8 +1383,8 @@
     </message>
     <message>
         <location line="+32"/>
-        <source>Online Fix showed an error dialog</source>
-        <translation>Online Fix showed an error dialog</translation>
+        <source>An error dialog was detected during launch.</source>
+        <translation>An error dialog was detected during launch.</translation>
     </message>
     <message>
         <location line="+108"/>
@@ -2602,6 +2602,10 @@
         <location filename="../src/core/runtime/proton_manager.cpp" line="+511"/>
         <source>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</source>
         <translation>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</translation>
+    </message>
+    <message>
+        <source>The game process disappeared after being detected. Crash signs were found.</source>
+        <translation>The game process disappeared after being detected. Crash signs were found.</translation>
     </message>
 </context>
 <context>

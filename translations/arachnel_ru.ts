@@ -1344,34 +1344,34 @@
     </message>
     <message>
         <location line="+47"/>
-        <source>Online Fix is off, and the game quit right after start. Turn it back on in game settings.</source>
-        <translation>Online Fix выключен, и игра сразу закрылась. Включи его обратно в настройках игры.</translation>
+        <source>Online Fix is off. The launch ended soon after starting. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix выключен. Запуск завершился вскоре после начала. Автоматический повтор не запланирован. Проверьте журнал запуска.</translation>
     </message>
     <message>
         <location line="-7"/>
         <location line="+304"/>
-        <source>Online Fix quit right after launch</source>
-        <translation>Online Fix сразу завершился после запуска</translation>
+        <source>The tracked launch ended soon after starting.</source>
+        <translation>Отслеживаемый запуск завершился вскоре после начала.</translation>
     </message>
     <message>
         <location line="-268"/>
-        <source>Disabling Online Fix and launching without it</source>
-        <translation>Отключаю Online Fix и запускаю без него</translation>
+        <source>Preparing to turn off Online Fix and schedule a retry.</source>
+        <translation>Подготовка к отключению Online Fix и планированию повторного запуска.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <source>This game needs Online Fix - not launching without it</source>
-        <translation>Этой игре нужен Online Fix - без него не запускаю</translation>
+        <source>Online Fix files detected. Retry without it was not scheduled.</source>
+        <translation>Обнаружены файлы Online Fix. Повторный запуск без него не запланирован.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>This game needs Online Fix. It quit right after start.</source>
-        <translation>Этой игре нужен Online Fix. Она сразу закрылась.</translation>
+        <source>Online Fix files were detected. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Обнаружены файлы Online Fix. Автоматический повтор не запланирован. Проверьте журнал запуска.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <source>Online Fix failed to start this game - launched without it. You can turn Online Fix back on in game settings.</source>
-        <translation>Online Fix не смог запустить эту игру - запустил без него. Включить снова можно в настройках игры.</translation>
+        <source>A retry is planned after attempting to turn off Online Fix. Check the launch log.</source>
+        <translation>После попытки отключить Online Fix запланирован повторный запуск. Проверьте журнал запуска.</translation>
     </message>
     <message>
         <location line="+112"/>
@@ -1386,8 +1386,8 @@
     </message>
     <message>
         <location line="+32"/>
-        <source>Online Fix showed an error dialog</source>
-        <translation>Online Fix показал окно ошибки</translation>
+        <source>An error dialog was detected during launch.</source>
+        <translation>Во время запуска обнаружено окно ошибки.</translation>
     </message>
     <message>
         <location line="+108"/>
@@ -2605,6 +2605,10 @@
         <location filename="../src/core/runtime/proton_manager.cpp" line="+511"/>
         <source>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</source>
         <translation>Нормализован маркер Proton prefix %1 -&gt; %2 (бэкап: %3)</translation>
+    </message>
+    <message>
+        <source>The game process disappeared after being detected. Crash signs were found.</source>
+        <translation>Процесс игры исчез после обнаружения. Обнаружены признаки сбоя.</translation>
     </message>
 </context>
 <context>
