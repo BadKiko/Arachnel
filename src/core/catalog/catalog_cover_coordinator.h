@@ -55,6 +55,8 @@ public:
 
     void rebuildRemoteCoverIndex();
     void clearFailedCoverHints();
+    void suspendHiddenWarmCovers();
+    void finishHiddenMetadata(const QString& entryId);
 
     void setCacheLock(QReadWriteLock* lock) { m_cacheLock = lock; }
 
@@ -93,6 +95,7 @@ private:
         CoverFetchPriority priority = CoverFetchPriority::Visible;
         quint64 generation = 0;
         bool interested = false;
+        bool backgroundOnly = false;
         QStringList urls; // ordered ladder (network only; disk hits applied immediately)
         int index = 0;
         QString activeRemote;

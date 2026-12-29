@@ -8,6 +8,11 @@
 
 namespace arachnel::core {
 
+inline bool catalogWarmEntryAllowed(const CatalogEntry& entry, bool showAdult)
+{
+    return showAdult || !entry.adult;
+}
+
 inline bool discoverEntryAllowed(const QVector<CatalogEntry>& entries, const QHash<QString, int>& index,
                                  const QString& id, bool showAdult)
 {

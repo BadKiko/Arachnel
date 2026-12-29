@@ -60,6 +60,9 @@ void CatalogAdultTest::discoverEligibilityAndRandomSelection()
     adult.adult = true;
     QVector<CatalogEntry> entries{safe, adult};
     QHash<QString, int> index{{"safe", 0}, {"adult", 1}};
+    QVERIFY(catalogWarmEntryAllowed(safe, false));
+    QVERIFY(!catalogWarmEntryAllowed(adult, false));
+    QVERIFY(catalogWarmEntryAllowed(adult, true));
     QVERIFY(discoverEntryAllowed(entries, index, "safe", false));
     QVERIFY(!discoverEntryAllowed(entries, index, "adult", false));
     QVERIFY(discoverEntryAllowed(entries, index, "adult", true));

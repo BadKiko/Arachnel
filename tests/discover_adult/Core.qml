@@ -6,12 +6,14 @@ QtObject {
     property var adult: ({})
     property var requests: []
     property var ids: ["safe", "late", "adult", "other"]
+    property bool emptyShelves: false
+    property bool unfilteredRandom: false
     property QtObject settings: QtObject {
         property bool showAdultContent: false
         property var bookmarkedEntryIds: []
     }
     property QtObject shelf: QtObject {
-        property int count: root.ids.length
+        property int count: root.emptyShelves ? 0 : root.ids.length
         function entryInfo(i) { return { entryId: root.ids[i] } }
     }
     property QtObject catalogDiscovery: QtObject {
@@ -33,7 +35,8 @@ QtObject {
         return ids.indexOf(id) >= 0 && (settings.showAdultContent || !adult[id])
     }
     function randomCatalogEntryIds(count, excluded) {
-        return ids.filter(id => isDiscoverEntryAllowed(id) && excluded.indexOf(id) < 0).slice(0, count)
+        return ids.filter(id => (unfilteredRandom || isDiscoverEntryAllowed(id))
+                          && excluded.indexOf(id) < 0).slice(0, count)
     }
     function record(kind, id) { requests = requests.concat([kind + ":" + id]) }
     function enrichCatalogEntry(id) { record("metadata", id) }
