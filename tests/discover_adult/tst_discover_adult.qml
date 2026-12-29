@@ -13,7 +13,22 @@ TestCase {
     when: windowShown
 
     QtObject { id: testPage; function openFullCatalog(query) {} }
-    Component { id: feedComponent; C.DiscoverFeed { page: testPage; width: 1180; height: 700 } }
+    Component {
+        id: feedComponent
+        C.DiscoverFeed {
+            page: testPage
+            width: 1180
+            height: 700
+            Component.onDestruction: testCase.destroyedFeeds++
+        }
+    }
+    Timer {
+        id: tickProbe
+        interval: 0
+        property int ticks: 0
+        onTriggered: ticks++
+    }
+    property int destroyedFeeds: 0
     property var feed
     property var model
     property var view
@@ -38,7 +53,16 @@ TestCase {
             feed.destroy()
             feed = null
         }
-        wait(0)
+        afterTimers()
+    }
+    function afterTimers() {
+        // QML Timer is animation-clock driven: two observed ticks drain work scheduled
+        // for the next frame as well as work scheduled by that frame.
+        for (let i = 0; i < 2; ++i) {
+            const next = tickProbe.ticks + 1
+            tickProbe.restart()
+            tryCompare(tickProbe, "ticks", next)
+        }
     }
     function contains(id) {
         for (let i = 0; i < model.count; ++i)
@@ -65,57 +89,75 @@ TestCase {
 
         Core.requests = []
         spareRow.askCover()
+        lateRow.askCover()
         Core.adult = { adult: true, spare: true }
-        wait(0)
+        tryVerify(() => Core.requests.indexOf("cover:late") >= 0)
+        afterTimers()
         compare(requestsFor("spare"), 0)
 
         Core.adult = { adult: true }
+        Core.requests = []
         spareRow.askCover()
+        lateRow.askCover()
         for (let i = 0; i < model.count; ++i) {
             if (model.get(i).entryId === "spare") {
                 model.remove(i)
                 break
             }
         }
-        wait(0)
+        tryVerify(() => Core.requests.indexOf("cover:late") >= 0)
+        afterTimers()
         compare(requestsFor("spare"), 0)
 
         // The root-owned warm timer must also stop if the feed disappears.
         Core.adult = { adult: true, late: true }
         Core.entryMetadataChanged("late")
+        const expectedDestroyed = destroyedFeeds + 1
         feed.destroy()
         feed = null
-        wait(0)
+        tryCompare(testCase, "destroyedFeeds", expectedDestroyed)
+        const requestsAfterDestruction = Core.requests.length
+        afterTimers()
+        compare(Core.requests.length, requestsAfterDestruction)
     }
     function test_knownHiddenAndDeferredCover() {
         verify(!contains("adult"))
         feed.warm(0)
-        wait(0)
+        afterTimers()
         compare(requestsFor("adult"), 0)
         verify(requestsFor("safe") > 0)
         Core.settings.showAdultContent = true
         feed.rebuild()
         verify(contains("adult"))
+        tryVerify(() => findChild(feed, "discoverNextRow_adult") !== null)
+        afterTimers()
         Core.requests = []
-        // Up-next cover callbacks can already be queued when the setting changes.
+        // Schedule both rows before the preference changes.
+        findChild(feed, "discoverNextRow_adult").askCover()
+        findChild(feed, "discoverNextRow_late").askCover()
         Core.settings.showAdultContent = false
-        wait(0)
+        tryVerify(() => Core.requests.indexOf("cover:late") >= 0)
+        afterTimers()
         verify(!contains("adult"))
         feed.warm(0)
-        wait(0)
+        afterTimers()
         compare(requestsFor("adult"), 0)
     }
     function test_lateClassificationWithoutShelves() {
         verify(contains("late"))
         view.currentIndex = 1
+        tryVerify(() => findChild(feed, "discoverNextRow_spare") !== null)
+        afterTimers()
         Core.requests = []
-        Core.adult = { adult: true, late: true }
+        findChild(feed, "discoverNextRow_spare").askCover()
+        Core.adult = { adult: true, late: true, spare: true }
         Core.entryMetadataChanged("late")
-        wait(0)
+        afterTimers()
         verify(!contains("late"))
         feed.warm(0)
-        wait(0)
+        afterTimers()
         compare(requestsFor("late"), 0)
+        compare(requestsFor("spare"), 0)
         verify(!contains("adult"))
         Core.settings.showAdultContent = true
         feed.rebuild()
@@ -123,8 +165,11 @@ TestCase {
         verify(contains("adult"))
     }
     function test_unfilteredTopUpAndLatePreference() {
+        const expectedDestroyed = destroyedFeeds + 1
         feed.destroy()
-        wait(0)
+        feed = null
+        tryCompare(testCase, "destroyedFeeds", expectedDestroyed)
+        afterTimers()
         Core.emptyShelves = true
         Core.unfilteredRandom = true
         Core.settings.showAdultContent = true
@@ -136,12 +181,12 @@ TestCase {
         tryVerify(() => contains("adult"))
         Core.requests = []
         Core.settings.showAdultContent = false
-        wait(0)
+        afterTimers()
         verify(!contains("adult"))
         // Force topUp to receive the forbidden ID even though the shelf is empty.
         feed.topUp(20)
         feed.warm(0)
-        wait(0)
+        afterTimers()
         verify(!contains("adult"))
         compare(requestsFor("adult"), 0)
         verify(contains("safe"))
@@ -151,7 +196,7 @@ TestCase {
         compare(model.get(view.currentIndex).entryId, "late")
         Core.adult = { safe: true, adult: true }
         Core.discoverEligibilityChanged()
-        wait(0)
+        afterTimers()
         verify(!contains("safe"))
         compare(model.get(view.currentIndex).entryId, "late")
     }
