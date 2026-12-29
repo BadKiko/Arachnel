@@ -309,6 +309,7 @@ CoreController::CoreController(QObject* parent)
         m_adultList->loadCache();
         connect(m_adultList, &AdultListService::changed, this, [this]() {
             markAdultFromList();
+            emit discoverEligibilityChanged();
             if (m_catalogFilters) {
                 m_catalogFilters->invalidateTable();
                 m_catalogFilters->scheduleRefilter();
