@@ -5,9 +5,12 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <libtorrent/torrent_info.hpp>
+#include <limits>
 #include <memory>
+#include <vector>
 
 #include "torrent_resume_io.h"
+#include "torrent_probe_timing.h"
 #define private public
 #include "torrent_session.h"
 #undef private
@@ -20,6 +23,67 @@ class TorrentLifecycleTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void probeWaitUsesBoundedSlices()
+    {
+        qint64 now = 0;
+        int calls = 0;
+        bool cancelled = false;
+        bool slicesValid = true;
+        const bool ready = waitForProbe(250, [&] { return now; }, [&] { return cancelled; },
+            [&](int slice) {
+                ++calls;
+                slicesValid &= slice > 0 && slice <= 100;
+                now += slice;
+                return false;
+            });
+        QVERIFY(!ready);
+        QVERIFY(slicesValid);
+        QCOMPARE(now, qint64(250));
+        QCOMPARE(calls, 3);
+
+        now = 0;
+        calls = 0;
+        const bool cancelledResult = waitForProbe(1000, [&] { return now; },
+            [&] { return cancelled; }, [&](int slice) {
+                ++calls;
+                now += slice;
+                cancelled = true;
+                return true;
+            });
+        QVERIFY(!cancelledResult);
+        QCOMPARE(calls, 1);
+        calls = 0;
+        QVERIFY(!waitForProbe(1000, [&] { return now; }, [] { return true; },
+                              [&](int) { ++calls; return true; }));
+        QCOMPARE(calls, 0);
+        QVERIFY(!waitForProbe(0, [&] { return now; }, [] { return false; },
+                              [](int) { return true; }));
+        QVERIFY(!waitForProbe(-1, [&] { return now; }, [] { return false; },
+                              [](int) { return true; }));
+        now = 0;
+        QVERIFY(!waitForProbe(1000, [&] { return now; }, [] { return false; },
+                              [&](int) { now = -1; return false; }));
+    }
+
+    void probeMetricBoundsAndUnavailableStats()
+    {
+        const std::vector<qint64> counters{12, 34};
+        const std::vector<qint64> empty;
+        QCOMPARE(checkedProbeMetric(counters, -1), qint64(-1));
+        QCOMPARE(checkedProbeMetric(empty, 0), qint64(-1));
+        QCOMPARE(checkedProbeMetric(counters, 0), qint64(12));
+        QCOMPARE(checkedProbeMetric(counters, 1), qint64(34));
+        QCOMPARE(checkedProbeMetric(counters, 2), qint64(-1));
+        QCOMPARE(checkedProbeMetric(counters, std::numeric_limits<int>::max()), qint64(-1));
+        QVERIFY(!probeMissConclusive(-1, 10, true, true, false));
+        QVERIFY(!probeMissConclusive(10, -1, true, true, false));
+        QVERIFY(!probeMissConclusive(10, 9, true, true, false));
+        QVERIFY(!probeMissConclusive(10, 10, false, false, false));
+        QVERIFY(probeMissConclusive(10, 11, false, false, false));
+        QVERIFY(probeMissConclusive(10, 10, true, false, false));
+        QVERIFY(!probeMissConclusive(10, 11, true, true, true));
+    }
+
     void resumeAtomicWritePreservesOldData()
     {
         QTemporaryDir dir;

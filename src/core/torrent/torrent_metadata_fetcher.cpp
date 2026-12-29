@@ -1,6 +1,7 @@
 #include "torrent_metadata_fetcher.h"
+#include "torrent_probe_timing.h"
 
-#include <QDateTime>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -8,6 +9,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
+
+#include <chrono>
 
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
@@ -107,22 +110,35 @@ QString magnetInfoHashKey(const QString& magnetUri)
 qint64 MagnetProbeSession::dhtBytesIn()
 {
     static const int metric = lt::find_metric_idx("dht.dht_bytes_in");
+    if (metric < 0 || m_cancelled)
+        return -1;
 
     const std::lock_guard lock(m_mutex);
+    if (!m_session || m_cancelled)
+        return -1;
     lt::session& session = m_session->session;
     session.post_session_stats();
 
-    const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + 1000;
-    while (QDateTime::currentMSecsSinceEpoch() < deadline) {
-        session.wait_for_alert(std::chrono::milliseconds(100));
+    QElapsedTimer timer;
+    timer.start();
+    qint64 value = -1;
+    const bool received = waitForProbe(1000, [&timer] { return timer.elapsed(); },
+                                      [this] { return m_cancelled.load(); },
+                                      [&](int sliceMs) {
+        session.wait_for_alert(std::chrono::milliseconds(sliceMs));
+        if (m_cancelled)
+            return false;
         std::vector<lt::alert*> alerts;
         session.pop_alerts(&alerts);
         for (lt::alert* alert : alerts) {
-            if (const auto* stats = lt::alert_cast<lt::session_stats_alert>(alert))
-                return stats->counters()[metric];
+            if (const auto* stats = lt::alert_cast<lt::session_stats_alert>(alert)) {
+                value = checkedProbeMetric(stats->counters(), metric);
+                return true;
+            }
         }
-    }
-    return -1;
+        return false;
+    });
+    return received ? value : -1;
 }
 
 ProbeResult MagnetProbeSession::probe(const QString& magnetUri, int timeoutMs)
@@ -134,7 +150,7 @@ ProbeResult MagnetProbeSession::probe(const QString& magnetUri, int timeoutMs)
     lt::error_code ec;
     lt::add_torrent_params params = lt::parse_magnet_uri(magnetUri.toStdString(), ec);
     if (ec) {
-        result.conclusive = true;
+        result.conclusive = !m_cancelled;
         return result;
     }
 
@@ -167,36 +183,46 @@ ProbeResult MagnetProbeSession::probe(const QString& magnetUri, int timeoutMs)
         const TorrentRemover remover{probe->session, handle};
 
         const qint64 bytesBefore = dhtBytesIn();
+        if (m_cancelled)
+            return result;
         handle.resume();
         handle.force_reannounce(0, -1, lt::torrent_handle::ignore_min_interval);
 
-        const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + timeoutMs;
-        bool hasMetadata = false;
-        while (!m_cancelled && QDateTime::currentMSecsSinceEpoch() < deadline) {
+        QElapsedTimer timer;
+        timer.start();
+        const bool hasMetadata = waitForProbe(timeoutMs, [&timer] { return timer.elapsed(); },
+                                              [this] { return m_cancelled.load(); },
+                                              [&](int sliceMs) {
             // Alerts may belong to an earlier torrent, so trust only the handle's status.
-            if (handle.status().has_metadata) {
-                hasMetadata = true;
-                break;
-            }
-            QThread::msleep(100);
-        }
+            if (handle.status().has_metadata)
+                return true;
+            if (!m_cancelled)
+                QThread::msleep(static_cast<unsigned long>(sliceMs));
+            return false;
+        });
 
         if (hasMetadata) {
-            if (const std::shared_ptr<const lt::torrent_info> info = handle.torrent_file()) {
-                const lt::file_storage& files = info->files();
-                result.fileNames.reserve(static_cast<int>(files.num_files()));
-                for (lt::file_index_t i : files.file_range()) {
-                    const std::string path = files.file_path(i);
-                    if (!path.empty())
-                        result.fileNames.append(QString::fromStdString(path));
-                }
+            const std::shared_ptr<const lt::torrent_info> info = handle.torrent_file();
+            if (!info)
+                return result;
+            const lt::file_storage& files = info->files();
+            result.fileNames.reserve(static_cast<int>(files.num_files()));
+            for (lt::file_index_t i : files.file_range()) {
+                if (m_cancelled)
+                    return {};
+                const std::string path = files.file_path(i);
+                if (!path.empty())
+                    result.fileNames.append(QString::fromStdString(path));
             }
+            if (m_cancelled)
+                return {};
             result.conclusive = true;
         } else if (!m_cancelled) {
             // A miss counts only if the DHT, a tracker or a peer answered at all.
             const lt::torrent_status status = handle.status();
-            result.conclusive = (bytesBefore >= 0 && dhtBytesIn() > bytesBefore)
-                || !status.current_tracker.empty() || status.total_download > 0;
+            const qint64 bytesAfter = bytesBefore >= 0 ? dhtBytesIn() : -1;
+            result.conclusive = probeMissConclusive(bytesBefore, bytesAfter,
+                !status.current_tracker.empty(), status.total_download > 0, m_cancelled.load());
         }
     } catch (const std::exception&) {
     }
