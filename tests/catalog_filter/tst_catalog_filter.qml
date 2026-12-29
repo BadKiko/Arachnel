@@ -20,11 +20,13 @@ TestCase {
     }
     C.CatalogFilterSheet {
         id: sheet
-        parent: testCase.Window.window.contentItem
+        parent: testCase.Window.window ? testCase.Window.window.contentItem : null
         animationDuration: 0
     }
 
     function initTestCase() {
+        verify(testCase.Window.window !== null)
+        compare(sheet.parent, testCase.Window.window.contentItem)
         console.log("Screen DPR:", testCase.Screen.devicePixelRatio)
     }
 
