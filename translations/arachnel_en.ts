@@ -1341,24 +1341,24 @@
     </message>
     <message>
         <location line="+47"/>
-        <source>Online Fix is off. The launch ended shortly after starting; no automatic retry was scheduled. Check the launch log.</source>
-        <translation>Online Fix is off. The launch ended shortly after starting; no automatic retry was scheduled. Check the launch log.</translation>
+        <source>Online Fix is off. The launch ended soon after starting. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix is off. The launch ended soon after starting. No automatic retry was scheduled. Check the launch log.</translation>
     </message>
     <message>
         <location line="-7"/>
         <location line="+304"/>
-        <source>The game process was not detected or exited soon after launch. Check the launch log.</source>
-        <translation>The game process was not detected or exited soon after launch. Check the launch log.</translation>
+        <source>The tracked launch ended soon after starting.</source>
+        <translation>The tracked launch ended soon after starting.</translation>
     </message>
     <message>
         <location line="-268"/>
-        <source>Preparing to turn off Online Fix and schedule a retry. Check the launch log.</source>
-        <translation>Preparing to turn off Online Fix and schedule a retry. Check the launch log.</translation>
+        <source>Preparing to turn off Online Fix and schedule a retry.</source>
+        <translation>Preparing to turn off Online Fix and schedule a retry.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <source>Online Fix files detected; retry without it was not scheduled. Check the launch log.</source>
-        <translation>Online Fix files detected; retry without it was not scheduled. Check the launch log.</translation>
+        <source>Online Fix files detected. Retry without it was not scheduled.</source>
+        <translation>Online Fix files detected. Retry without it was not scheduled.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -1383,8 +1383,8 @@
     </message>
     <message>
         <location line="+32"/>
-        <source>An error dialog was detected during launch. Check the launch log.</source>
-        <translation>An error dialog was detected during launch. Check the launch log.</translation>
+        <source>An error dialog was detected during launch.</source>
+        <translation>An error dialog was detected during launch.</translation>
     </message>
     <message>
         <location line="+108"/>
@@ -2602,6 +2602,10 @@
         <location filename="../src/core/runtime/proton_manager.cpp" line="+511"/>
         <source>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</source>
         <translation>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</translation>
+    </message>
+    <message>
+        <source>The game process disappeared after being detected. Crash signs were found.</source>
+        <translation>The game process disappeared after being detected. Crash signs were found.</translation>
     </message>
 </context>
 <context>

@@ -1313,24 +1313,24 @@
     </message>
     <message>
         <location line="+47"/>
-        <source>Online Fix is off. The launch ended shortly after starting; no automatic retry was scheduled. Check the launch log.</source>
-        <translation>Online Fix est désactivé. Le lancement s'est terminé peu après son début ; aucune nouvelle tentative automatique n'a été prévue. Consultez le journal de lancement.</translation>
+        <source>Online Fix is off. The launch ended soon after starting. No automatic retry was scheduled. Check the launch log.</source>
+        <translation>Online Fix est désactivé. Le lancement s'est terminé peu après son début. Aucune nouvelle tentative automatique n'a été prévue. Consultez le journal de lancement.</translation>
     </message>
     <message>
         <location line="-7"/>
         <location line="+304"/>
-        <source>The game process was not detected or exited soon after launch. Check the launch log.</source>
-        <translation>Le processus du jeu n'a pas été détecté ou s'est terminé peu après le lancement. Consultez le journal de lancement.</translation>
+        <source>The tracked launch ended soon after starting.</source>
+        <translation>Le lancement suivi s'est terminé peu après son début.</translation>
     </message>
     <message>
         <location line="-268"/>
-        <source>Preparing to turn off Online Fix and schedule a retry. Check the launch log.</source>
-        <translation>Préparation de la désactivation d'Online Fix et de la planification d'une nouvelle tentative. Consultez le journal de lancement.</translation>
+        <source>Preparing to turn off Online Fix and schedule a retry.</source>
+        <translation>Préparation de la désactivation d'Online Fix et d'une nouvelle tentative.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <source>Online Fix files detected; retry without it was not scheduled. Check the launch log.</source>
-        <translation>Des fichiers Online Fix ont été détectés ; aucune nouvelle tentative sans eux n'a été prévue. Consultez le journal de lancement.</translation>
+        <source>Online Fix files detected. Retry without it was not scheduled.</source>
+        <translation>Fichiers Online Fix détectés. Aucune nouvelle tentative sans eux n'a été prévue.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -1355,8 +1355,8 @@
     </message>
     <message>
         <location line="+32"/>
-        <source>An error dialog was detected during launch. Check the launch log.</source>
-        <translation>Une boîte de dialogue d'erreur a été détectée pendant le lancement. Consultez le journal de lancement.</translation>
+        <source>An error dialog was detected during launch.</source>
+        <translation>Une boîte de dialogue d'erreur a été détectée pendant le lancement.</translation>
     </message>
     <message>
         <location line="+108"/>
@@ -2566,6 +2566,10 @@
         <location filename="../src/core/runtime/proton_manager.cpp" line="+511"/>
         <source>Normalized legacy Proton prefix marker %1 -&gt; %2 (backup: %3)</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The game process disappeared after being detected. Crash signs were found.</source>
+        <translation>Le processus du jeu a disparu après sa détection. Des signes de plantage ont été détectés.</translation>
     </message>
 </context>
 <context>

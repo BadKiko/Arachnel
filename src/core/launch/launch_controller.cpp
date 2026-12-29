@@ -349,8 +349,7 @@ void LaunchController::clearRunning(bool allowOnlineFixFallback, bool suppressQu
             handleOnlineFixLaunchFailure(
                 endedId,
                 QCoreApplication::translate(
-                    "Core", "The game process was not detected or exited soon after launch. "
-                            "Check the launch log."));
+                    "Core", "The tracked launch ended soon after starting."));
         });
     } else if (!cleanQuit && elapsedMs >= 0 && elapsedMs < kOnlineFixEarlyExitMs && m_library) {
         const LibraryGame* game = m_library->gameById(endedId);
@@ -359,8 +358,8 @@ void LaunchController::clearRunning(bool allowOnlineFixFallback, bool suppressQu
             if (overlay.present && !overlay.enabled && m_hooks.notice) {
                 m_hooks.notice(QCoreApplication::translate(
                     "Core",
-                    "Online Fix is off. The launch ended shortly after starting; "
-                    "no automatic retry was scheduled. Check the launch log."));
+                    "Online Fix is off. The launch ended soon after starting. "
+                    "No automatic retry was scheduled. Check the launch log."));
             }
         }
     }
@@ -377,8 +376,7 @@ void LaunchController::handleOnlineFixLaunchFailure(const QString& gameId, const
         const LibraryGame* game = m_library->gameById(gameId);
         if (game && installRequiresOnlineFix(game->installPath)) {
             logLine(QCoreApplication::translate(
-                "Core", "Online Fix files detected; retry without it was not scheduled. "
-                        "Check the launch log."));
+                "Core", "Online Fix files detected. Retry without it was not scheduled."));
             if (m_hooks.notice) {
                 m_hooks.notice(QCoreApplication::translate(
                     "Core", "Online Fix files were detected. No automatic retry was scheduled. "
@@ -389,7 +387,7 @@ void LaunchController::handleOnlineFixLaunchFailure(const QString& gameId, const
     }
 
     logLine(QCoreApplication::translate(
-        "Core", "Preparing to turn off Online Fix and schedule a retry. Check the launch log."));
+        "Core", "Preparing to turn off Online Fix and schedule a retry."));
 
     if (m_hooks.setOnlineFixEnabled)
         m_hooks.setOnlineFixEnabled(gameId, false);
@@ -757,7 +755,7 @@ void LaunchController::pollRunningGame()
                 handleOnlineFixLaunchFailure(
                     gameId,
                     QCoreApplication::translate(
-                        "Core", "An error dialog was detected during launch. Check the launch log."));
+                        "Core", "An error dialog was detected during launch."));
                 return;
             }
         }
@@ -785,8 +783,8 @@ void LaunchController::pollRunningGame()
                 handleOnlineFixLaunchFailure(
                     gameId,
                     QCoreApplication::translate(
-                    "Core", "The game process was not detected or exited soon after launch. "
-                            "Check the launch log."));
+                        "Core", "The game process disappeared after being detected. "
+                                "Crash signs were found."));
                 return;
             }
         }
