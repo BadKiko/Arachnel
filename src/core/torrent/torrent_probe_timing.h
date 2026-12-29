@@ -33,9 +33,7 @@ qint64 checkedProbeMetric(const Counters& counters, int metric)
 inline bool probeMissConclusive(qint64 before, qint64 after, bool tracker, bool traffic,
                                 bool cancelled)
 {
-    if (cancelled || before < 0 || after < before)
-        return false;
-    return after > before || tracker || traffic;
+    return !cancelled && (tracker || traffic || (before >= 0 && after > before));
 }
 
 } // namespace arachnel::core

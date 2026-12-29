@@ -75,13 +75,18 @@ private slots:
         QCOMPARE(checkedProbeMetric(counters, 1), qint64(34));
         QCOMPARE(checkedProbeMetric(counters, 2), qint64(-1));
         QCOMPARE(checkedProbeMetric(counters, std::numeric_limits<int>::max()), qint64(-1));
-        QVERIFY(!probeMissConclusive(-1, 10, true, true, false));
-        QVERIFY(!probeMissConclusive(10, -1, true, true, false));
-        QVERIFY(!probeMissConclusive(10, 9, true, true, false));
+        QVERIFY(!probeMissConclusive(-1, -1, false, false, false));
+        QVERIFY(!probeMissConclusive(10, -1, false, false, false));
+        QVERIFY(!probeMissConclusive(10, 9, false, false, false));
+        QVERIFY(probeMissConclusive(-1, -1, true, false, false));
+        QVERIFY(probeMissConclusive(-1, -1, false, true, false));
+        QVERIFY(probeMissConclusive(10, -1, true, false, false));
+        QVERIFY(probeMissConclusive(10, 9, false, true, false));
         QVERIFY(!probeMissConclusive(10, 10, false, false, false));
         QVERIFY(probeMissConclusive(10, 11, false, false, false));
         QVERIFY(probeMissConclusive(10, 10, true, false, false));
         QVERIFY(!probeMissConclusive(10, 11, true, true, true));
+        QVERIFY(!probeMissConclusive(-1, -1, true, true, true));
     }
 
     void resumeAtomicWritePreservesOldData()
