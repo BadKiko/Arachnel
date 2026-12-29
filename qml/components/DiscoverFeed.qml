@@ -62,7 +62,7 @@ FocusScope {
         if (refill && feedModel.count - view.currentIndex < 6)
             topUp(15)
         if (removed)
-            Qt.callLater(() => root.warm(view.currentIndex))
+            warmTimer.restart()
     }
 
     function shelfIds(shelf) {
@@ -163,7 +163,17 @@ FocusScope {
 
     ListModel { id: feedModel; objectName: "discoverFeedModel" }
 
-    Component.onCompleted: Qt.callLater(rebuild)
+    Timer {
+        id: warmTimer
+        interval: 0
+        onTriggered: root.warm(view.currentIndex)
+    }
+    Timer {
+        id: initialRebuildTimer
+        interval: 0
+        onTriggered: root.rebuild()
+    }
+    Component.onCompleted: initialRebuildTimer.start()
     onFeedIndexChanged: rebuild()
 
     Connections {
@@ -705,15 +715,25 @@ FocusScope {
                         }
 
                         visible: { void root.revision; return root.allowed(entryId) }
-                        // Later, not inside the binding. Each row its own call: Qt.callLater folds calls to
-                        // the same function into one, which left all but one row without a cover.
+                        objectName: "discoverNextRow_" + entryId
+                        property string pendingCoverId: ""
+                        // One timer per row: destroying or recycling a row cancels its old request.
                         function askCover() {
-                            const id = entryId
-                            if (id.length)
-                                Qt.callLater(() => { if (root.allowed(id)) Core.requestCatalogCover(id) })
+                            pendingCoverId = entryId
+                            if (coverRequest)
+                                coverRequest.restart()
                         }
                         onEntryIdChanged: askCover()
                         Component.onCompleted: askCover()
+                        Timer {
+                            id: coverRequest
+                            interval: 0
+                            onTriggered: {
+                                const id = nextRow.pendingCoverId
+                                if (id.length && id === nextRow.entryId && root.allowed(id))
+                                    Core.requestCatalogCover(id)
+                            }
+                        }
                         radius: 20
                         color: rowHover.hovered ? MD.Token.color.surface_container_high : MD.Token.color.surface_container
                         Behavior on color { ColorAnimation { duration: AppMotion.short } }
