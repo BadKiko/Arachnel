@@ -28,9 +28,9 @@ MD.Pane {
                 id: dismissTitle
                 objectName: "dismissTitle"
                 anchors.left: parent.left
-                anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: MD.Token.spacing.large
+                width: Math.max(0, dismissDialog.width - MD.Token.spacing.large * 2)
                 text: dismissDialog.title
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
@@ -43,6 +43,7 @@ MD.Pane {
         contentItem: Flickable {
             id: dismissContent
             objectName: "dismissContent"
+            // Header, message and footer sizes depend on dialog width, not its height.
             implicitHeight: Math.min(dismissMessage.implicitHeight,
                                      Math.max(0, (dismissDialog.parent ? dismissDialog.parent.height : 0)
                                               - 96 - dismissDialog.topPadding - dismissDialog.bottomPadding
@@ -56,7 +57,7 @@ MD.Pane {
             MD.Label {
                 id: dismissMessage
                 objectName: "dismissMessage"
-                width: dismissContent.width
+                width: Math.max(0, dismissDialog.width - dismissDialog.horizontalPadding * 2)
                 text: qsTr("The game may still be running. Arachnel will stop tracking it.")
                 wrapMode: Text.Wrap
                 typescale: MD.Token.typescale.body_medium
@@ -66,34 +67,19 @@ MD.Pane {
         }
         footer: Item {
             implicitHeight: dismissButtons.implicitHeight + MD.Token.spacing.medium
-            MD.DialogButtonBox {
+            Flow {
                 id: dismissButtons
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                horizontalPadding: 0
-                readonly property bool stacked: dismissCancel.implicitWidth + dismissConfirm.implicitWidth
-                                                + spacing > availableWidth
-
-                contentItem: ListView {
-                    model: dismissButtons.contentModel
-                    orientation: dismissButtons.stacked ? ListView.Vertical : ListView.Horizontal
-                    spacing: dismissButtons.spacing
-                    implicitWidth: dismissButtons.stacked
-                                   ? Math.max(dismissCancel.implicitWidth, dismissConfirm.implicitWidth)
-                                   : dismissCancel.implicitWidth + dismissConfirm.implicitWidth + spacing
-                    implicitHeight: dismissButtons.stacked
-                                    ? dismissCancel.implicitHeight + dismissConfirm.implicitHeight + spacing
-                                    : Math.max(dismissCancel.implicitHeight, dismissConfirm.implicitHeight)
-                    interactive: false
-                }
+                x: dismissDialog.horizontalPadding
+                width: Math.max(0, dismissDialog.width - dismissDialog.horizontalPadding * 2)
+                spacing: MD.Token.spacing.small
 
                 MD.Button {
                     id: dismissCancel
                     objectName: "dismissCancel"
                     text: qsTr("Cancel")
                     mdState.type: MD.Enum.BtText
-                    width: Math.min(implicitWidth, dismissButtons.availableWidth)
+                    width: Math.min(implicitWidth, dismissButtons.width)
+                    height: implicitHeight
                     contentItem: MD.Label {
                         text: dismissCancel.text
                         color: dismissCancel.mdState.textColor
@@ -103,7 +89,6 @@ MD.Pane {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                     onClicked: dismissDialog.close()
                 }
                 MD.Button {
@@ -111,7 +96,8 @@ MD.Pane {
                     objectName: "dismissConfirm"
                     text: qsTr("Dismiss")
                     mdState.type: MD.Enum.BtFilled
-                    width: Math.min(implicitWidth, dismissButtons.availableWidth)
+                    width: Math.min(implicitWidth, dismissButtons.width)
+                    height: implicitHeight
                     contentItem: MD.Label {
                         text: dismissConfirm.text
                         color: dismissConfirm.mdState.textColor
@@ -121,7 +107,6 @@ MD.Pane {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
                     onClicked: {
                         const token = dismissDialog.token
                         dismissDialog.close()
