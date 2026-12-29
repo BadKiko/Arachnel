@@ -13,12 +13,13 @@ TestCase {
     when: windowShown
 
     QtObject { id: testPage; function openFullCatalog(query) {} }
-    Component { id: feedComponent; C.DiscoverFeed { page: testPage; width: 1100; height: 700 } }
+    Component { id: feedComponent; C.DiscoverFeed { page: testPage; width: 1180; height: 700 } }
     property var feed
     property var model
     property var view
 
     function init() {
+        failOnWarning(/.*DiscoverFeed\.qml:[0-9]+:.*/)
         Core.emptyShelves = false
         Core.unfilteredRandom = false
         Core.adult = { adult: true }
@@ -30,6 +31,13 @@ TestCase {
         view = findChild(feed, "discoverFeedView")
         verify(model !== null && view !== null)
         feed.rebuild()
+        wait(100)
+    }
+    function cleanup() {
+        if (feed) {
+            feed.destroy()
+            feed = null
+        }
         wait(0)
     }
     function contains(id) {
@@ -39,6 +47,45 @@ TestCase {
     }
     function requestsFor(id) {
         return Core.requests.filter(x => x.endsWith(":" + id)).length
+    }
+    function test_deferredRowCoversAndLifetime() {
+        // These requests come from the actual up-next delegates, not feed.warm().
+        tryVerify(() => findChild(feed, "discoverNextRow_spare") !== null)
+        const lateRow = findChild(feed, "discoverNextRow_late")
+        const otherRow = findChild(feed, "discoverNextRow_other")
+        const spareRow = findChild(feed, "discoverNextRow_spare")
+        verify(lateRow !== null && otherRow !== null && spareRow !== null)
+        Core.requests = []
+        lateRow.askCover()
+        otherRow.askCover()
+        tryVerify(() => Core.requests.indexOf("cover:late") >= 0
+                      && Core.requests.indexOf("cover:other") >= 0)
+        compare(Core.requests.indexOf("metadata:late"), -1)
+        compare(Core.requests.indexOf("metadata:other"), -1)
+
+        Core.requests = []
+        spareRow.askCover()
+        Core.adult = { adult: true, spare: true }
+        wait(0)
+        compare(requestsFor("spare"), 0)
+
+        Core.adult = { adult: true }
+        spareRow.askCover()
+        for (let i = 0; i < model.count; ++i) {
+            if (model.get(i).entryId === "spare") {
+                model.remove(i)
+                break
+            }
+        }
+        wait(0)
+        compare(requestsFor("spare"), 0)
+
+        // The root-owned warm timer must also stop if the feed disappears.
+        Core.adult = { adult: true, late: true }
+        Core.entryMetadataChanged("late")
+        feed.destroy()
+        feed = null
+        wait(0)
     }
     function test_knownHiddenAndDeferredCover() {
         verify(!contains("adult"))

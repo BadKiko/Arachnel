@@ -5,7 +5,7 @@ QtObject {
     id: root
     property var adult: ({})
     property var requests: []
-    property var ids: ["safe", "late", "adult", "other"]
+    property var ids: ["safe", "late", "other", "spare", "adult"]
     property bool emptyShelves: false
     property bool unfilteredRandom: false
     property QtObject settings: QtObject {
