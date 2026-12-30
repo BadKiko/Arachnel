@@ -994,7 +994,7 @@ void LaunchController::launchGame(const QString& gameId, const QString& optionId
             if (!plugin->applySelectedDlc(gameCopy, enabledDlc) && m_hooks.notice) {
                 m_hooks.notice(QCoreApplication::translate("Core", "Couldn't update DLC unlocks."));
             }
-            info = plugin->launchInfo(gameCopy);
+            info = detachedCopy(plugin->launchInfo(gameCopy));
         }
         if (!gameCopy.selectedLaunchOptionId.isEmpty() && (info.executable.isEmpty() || !QFileInfo::exists(info.executable))) {
             const auto opts = availableLaunchOptions(gameCopy.id);

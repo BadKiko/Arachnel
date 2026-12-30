@@ -62,8 +62,7 @@ void InstallKindProbeService::shutdown()
     m_queuedHashes.clear();
     m_probeSession->cancel();
     m_pool.waitForDone();
-    m_pool.start([session = m_probeSession.get()]() { session->close(); });
-    m_pool.waitForDone();
+    m_probeSession->close();
 }
 
 bool InstallKindProbeService::failedRecently(const QString& hashKey) const

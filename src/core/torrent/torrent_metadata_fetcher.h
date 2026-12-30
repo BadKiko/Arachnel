@@ -4,6 +4,7 @@
 #include <QStringList>
 
 #include <atomic>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 
@@ -40,9 +41,12 @@ private:
 
     qint64 dhtBytesIn();
 
-    std::mutex m_mutex; // guards the two below and alert popping, never taken by the GUI thread
+    std::mutex m_mutex; // guards m_session, m_running, and m_closing; never held across alert waits
+    std::mutex m_statsMutex; // serializes post/wait/pop session stats calls
+    std::condition_variable m_idleCv;
     std::unique_ptr<Session> m_session;
     int m_running = 0;
+    bool m_closing = false;
     std::atomic<bool> m_cancelled{false};
 };
 

@@ -48,7 +48,8 @@ struct TorrentRemover
     ~TorrentRemover()
     {
         try {
-            session.remove_torrent(handle);
+            if (handle.is_valid())
+                session.remove_torrent(handle);
         } catch (const std::exception&) {
         }
     }
@@ -85,13 +86,16 @@ MagnetProbeSession::~MagnetProbeSession() = default;
 void MagnetProbeSession::park()
 {
     const std::lock_guard lock(m_mutex);
-    if (m_session && m_running == 0)
+    if (m_session && m_running == 0 && !m_closing)
         setDhtEnabled(m_session->session, false);
 }
 
 void MagnetProbeSession::close()
 {
-    const std::lock_guard lock(m_mutex);
+    std::unique_lock lock(m_mutex);
+    m_cancelled = true;
+    m_closing = true;
+    m_idleCv.wait(lock, [this] { return m_running == 0; });
     m_session.reset();
 }
 
@@ -113,10 +117,18 @@ qint64 MagnetProbeSession::dhtBytesIn()
     if (metric < 0 || m_cancelled)
         return -1;
 
-    const std::lock_guard lock(m_mutex);
-    if (!m_session || m_cancelled)
+    Session* probe = nullptr;
+    {
+        const std::lock_guard lock(m_mutex);
+        if (!m_session || m_cancelled)
+            return -1;
+        probe = m_session.get();
+    }
+    // Caller (probe) holds m_running > 0 so close() cannot destroy m_session while in use.
+    const std::lock_guard statsLock(m_statsMutex);
+    if (m_cancelled)
         return -1;
-    lt::session& session = m_session->session;
+    lt::session& session = probe->session;
     session.post_session_stats();
 
     QElapsedTimer timer;
@@ -159,16 +171,19 @@ ProbeResult MagnetProbeSession::probe(const QString& magnetUri, int timeoutMs)
         Session* probe = nullptr;
         {
             const std::lock_guard lock(m_mutex);
+            if (m_closing || m_cancelled)
+                return result;
             if (!m_session)
                 m_session = std::make_unique<Session>();
             probe = m_session.get();
             setDhtEnabled(probe->session, true);
             ++m_running;
         }
-        // Declared before the remover, so parking waits until the torrent is gone.
+        // Declared before the remover, so close/parking wait until the torrent is gone.
         const auto done = qScopeGuard([this] {
             const std::lock_guard lock(m_mutex);
-            --m_running;
+            if (--m_running == 0)
+                m_idleCv.notify_all();
         });
         if (!probe->saveDir.isValid())
             return result;

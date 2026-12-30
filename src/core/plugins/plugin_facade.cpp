@@ -446,11 +446,15 @@ void CoreController::browsePluginArach()
     IFileOpenDialog* dialog = nullptr;
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL,
                                    IID_PPV_ARGS(&dialog)))) {
+        const std::wstring filterName =
+            QCoreApplication::translate("Core", "Plugin files (*.arach)").toStdWString();
+        const std::wstring dialogTitle =
+            QCoreApplication::translate("Core", "Install plugin").toStdWString();
         const COMDLG_FILTERSPEC filters[] = {
-            {L"Пакет плагина (*.arach)", L"*.arach"},
+            {filterName.c_str(), L"*.arach"},
         };
         dialog->SetFileTypes(1, filters);
-        dialog->SetTitle(L"Установить плагин");
+        dialog->SetTitle(dialogTitle.c_str());
         if (SUCCEEDED(dialog->Show(nullptr))) {
             IShellItem* item = nullptr;
             if (SUCCEEDED(dialog->GetResult(&item))) {

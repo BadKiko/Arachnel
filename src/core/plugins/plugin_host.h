@@ -9,8 +9,10 @@
 #include <QLibrary>
 #include <QMutex>
 #include <QPair>
+#include <QReadWriteLock>
 #include <QString>
 #include <QVector>
+#include <atomic>
 #include <cstddef>
 #include <functional>
 
@@ -82,7 +84,7 @@ public:
     /** All plugin.json packages under search roots (loaded or not). */
     QVector<SourcePluginInfo> diskPluginInfos() const;
     QStringList pluginIds() const;
-    int count() const { return m_plugins.size(); }
+    int count() const;
 
     static QString writablePluginsDir();
     static bool openWritablePluginsDir();
@@ -147,7 +149,9 @@ private:
                                     QString* errorOut);
     static bool findPluginBundleRoot(const QString& extractedDir, QString* bundleRootOut);
 
+    mutable QReadWriteLock m_pluginsLock;
     QHash<QString, LoadedPlugin*> m_plugins;
+    mutable std::atomic<int> m_activePluginCalls{0};
     QString m_lastError;
     QString m_lastLoadRejectReason;
     std::function<void(bool)> m_beforeUnload;

@@ -3,6 +3,7 @@
 #include "catalog_model.h"
 #include "catalog_types.h"
 
+#include <QHash>
 #include <QObject>
 #include <QReadWriteLock>
 #include <QString>
@@ -12,6 +13,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 #include "catalog_search_utils.h"
 
@@ -23,6 +25,7 @@ class CatalogFilterService : public QObject
     Q_OBJECT
 public:
     explicit CatalogFilterService(CatalogModel* model, QObject* parent = nullptr);
+    ~CatalogFilterService() override;
 
     void setCache(QVector<CatalogEntry>* cache) { m_cache = cache; }
     /** Shared with CatalogController: write on merge/clear, read while snapshotting for filter. */
@@ -85,6 +88,13 @@ signals:
     void availableGenresChanged();
 
 private:
+    struct FilterSoA {
+        QVector<CatalogFilterRow> rows;
+        QVector<CatalogSearchEntry> searchEntries;
+        QStringList sourceIdsBySlot;
+        quint32 presentGenreBits = 0;
+    };
+
     struct FilterSnapshot {
         ParsedSearchQuery query;
         qint64 cutoffDay = 0;
@@ -101,9 +111,10 @@ private:
         bool anySideFilter = false;
     };
 
+    static FilterSoA buildFilterSoA(const QVector<CatalogEntry>* cachePtr);
     static int normalizePlayModeFilter(int filter);
     quint32 genreBitForFilter(const QString& genre) const;
-    quint8 internSourceSlot(const QString& sourceId);
+    static quint8 internSourceSlot(QStringList& sourceIdsBySlot, const QString& sourceId);
     void refreshAvailableGenres();
     static bool rowMatches(const CatalogFilterRow& row, const FilterSnapshot& snap);
     void notifyFiltersChanged();
@@ -115,15 +126,14 @@ private:
     QReadWriteLock* m_cacheLock = nullptr;
     quint64 m_tableEpoch = 0; ///< bumped when the cache is replaced
     quint64 m_builtEpoch = 0; ///< epoch the filter table was built for
-    QVector<CatalogFilterRow> m_rows;
-    QVector<CatalogSearchEntry> m_searchEntries;
-    QStringList m_sourceIdsBySlot;
-    quint32 m_presentGenreBits = 0;
+    quint64 m_sortEpoch = 0;  ///< bumped whenever m_sortedByMode is invalidated
+    std::shared_ptr<const FilterSoA> m_soa;
+    QHash<int, std::shared_ptr<const QVector<int>>> m_sortedByMode;
     QString m_activeQuery;
     qint64 m_filterCutoffDay = 0;
     QStringList m_availableGenres;
     QTimer* m_refilterTimer = nullptr;
-    std::atomic<quint64> m_filterGeneration{0};
+    std::shared_ptr<std::atomic<quint64>> m_filterGeneration;
     int m_typeFilter = -1;
     int m_sizeFilter = 0;
     int m_recencyFilter = 0;

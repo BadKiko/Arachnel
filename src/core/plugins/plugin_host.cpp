@@ -20,12 +20,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QReadLocker>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QThread>
 #include <QUrl>
+#include <QWriteLocker>
 #include <QtConcurrent>
 #include <QStringList>
 
@@ -40,6 +42,11 @@
 
 namespace arachnel::core {
 
+
+struct ActivePluginCallGuard {
+    std::atomic<int>& counter;
+    ~ActivePluginCallGuard() { counter.fetch_sub(1, std::memory_order_release); }
+};
 
 #include "plugin_host_helpers.h"
 
@@ -97,19 +104,26 @@ void PluginHost::unloadAll()
     if (m_beforeUnload)
         m_beforeUnload(false);
 
-    const QStringList ids = m_plugins.keys();
+    QStringList ids;
+    {
+        QReadLocker lock(&m_pluginsLock);
+        ids = m_plugins.keys();
+    }
     for (const QString& id : ids)
         unloadPlugin(id);
 }
 
 void PluginHost::unloadPlugin(const QString& pluginId)
 {
-    auto it = m_plugins.find(pluginId);
-    if (it == m_plugins.end())
-        return;
-
-    LoadedPlugin* loaded = it.value();
-    m_plugins.erase(it);
+    LoadedPlugin* loaded = nullptr;
+    {
+        QWriteLocker lock(&m_pluginsLock);
+        auto it = m_plugins.find(pluginId);
+        if (it == m_plugins.end())
+            return;
+        loaded = it.value();
+        m_plugins.erase(it);
+    }
     if (!loaded)
         return;
 
@@ -261,8 +275,8 @@ void PluginHost::scan()
 
 bool PluginHost::loadPluginById(const QString& pluginId)
 {
-    if (pluginId.isEmpty() || m_plugins.contains(pluginId))
-        return m_plugins.contains(pluginId);
+    if (pluginId.isEmpty() || hasPlugin(pluginId))
+        return hasPlugin(pluginId);
 
     for (const QString& root : pluginSearchRoots()) {
         const QString pluginDir = root + QLatin1Char('/') + pluginId;
@@ -348,7 +362,7 @@ bool PluginHost::loadPluginDir(const QString& dirPath)
         return false;
     }
 
-    if (m_plugins.contains(id))
+    if (hasPlugin(id))
         return false;
 
     const QString libraryPath = resolveLibraryFile(dirPath, libraryBase);
@@ -622,7 +636,17 @@ bool PluginHost::loadPluginDir(const QString& dirPath)
     loaded->info = info;
     loaded->apiVersion = exportedApi;
 
-    m_plugins.insert(id, loaded);
+    {
+        QWriteLocker lock(&m_pluginsLock);
+        if (m_plugins.contains(id)) {
+            lock.unlock();
+            loaded->instance = nullptr;
+            loaded->library.unload();
+            delete loaded;
+            return false;
+        }
+        m_plugins.insert(id, loaded);
+    }
     if (exportedApi >= 4) {
         logDiagnostic(QStringLiteral("Plugin loaded: %1 v%2 from %3 (API %4, JSON catalog%5)")
                           .arg(info.id, info.pluginVersion, libraryPath)
@@ -650,26 +674,40 @@ QByteArray PluginHost::loadPluginCatalogPayload(const QString& id, QByteArray* p
 {
     if (payloadSha)
         payloadSha->clear();
-    const auto it = m_plugins.constFind(id);
-    if (it == m_plugins.constEnd() || !it.value() || !it.value()->instance)
-        return {};
 
-    LoadedPlugin* loaded = it.value();
+    ISourcePlugin* instance = nullptr;
+    int apiVersion = 0;
+    int (*catalogJsonFn)(ISourcePlugin*, char**, size_t*) = nullptr;
+    void (*catalogJsonFreeFn)(char*) = nullptr;
+    {
+        QReadLocker lock(&m_pluginsLock);
+        const auto it = m_plugins.constFind(id);
+        if (it == m_plugins.constEnd() || !it.value() || !it.value()->instance)
+            return {};
+        LoadedPlugin* loaded = it.value();
+        instance = loaded->instance;
+        apiVersion = loaded->apiVersion;
+        catalogJsonFn = loaded->catalogJsonFn;
+        catalogJsonFreeFn = loaded->catalogJsonFreeFn;
+        m_activePluginCalls.fetch_add(1, std::memory_order_acq_rel);
+    }
+    ActivePluginCallGuard callGuard{m_activePluginCalls};
+
     QByteArray bytes;
-    if (loaded->apiVersion >= 4 && loaded->catalogJsonFn && loaded->catalogJsonFreeFn) {
+    if (apiVersion >= 4 && catalogJsonFn && catalogJsonFreeFn) {
         char* buf = nullptr;
         size_t len = 0;
-        const int rc = loaded->catalogJsonFn(loaded->instance, &buf, &len);
+        const int rc = catalogJsonFn(instance, &buf, &len);
         if (rc != 0 || !buf) {
             if (buf)
-                loaded->catalogJsonFreeFn(buf);
+                catalogJsonFreeFn(buf);
             logDiagnostic(QStringLiteral("Plugin %1 catalog_json failed (rc=%2)").arg(id).arg(rc));
             return {};
         }
         bytes = QByteArray(buf, static_cast<int>(len));
-        loaded->catalogJsonFreeFn(buf);
+        catalogJsonFreeFn(buf);
     } else {
-        bytes = serializePluginCatalogJson(loaded->instance->catalog());
+        bytes = serializePluginCatalogJson(instance->catalog());
     }
     if (bytes.isEmpty())
         return {};
@@ -683,6 +721,7 @@ QByteArray PluginHost::loadPluginCatalogPayload(const QString& id, QByteArray* p
 
 bool PluginHost::pluginHasCatalogSource(const QString& id) const
 {
+    QReadLocker lock(&m_pluginsLock);
     const auto it = m_plugins.constFind(id);
     return it != m_plugins.constEnd() && it.value() && it.value()->instance
         && it.value()->catalogSourceFn && it.value()->normalizeRowsFn
@@ -691,47 +730,79 @@ bool PluginHost::pluginHasCatalogSource(const QString& id) const
 
 QByteArray PluginHost::pluginCatalogSourceDescriptor(const QString& id) const
 {
-    if (!pluginHasCatalogSource(id))
-        return {};
-    LoadedPlugin* loaded = m_plugins.value(id);
+    ISourcePlugin* instance = nullptr;
+    int (*catalogSourceFn)(ISourcePlugin*, char**, size_t*) = nullptr;
+    void (*sourceFreeFn)(char*) = nullptr;
+    {
+        QReadLocker lock(&m_pluginsLock);
+        const auto it = m_plugins.constFind(id);
+        if (it == m_plugins.constEnd() || !it.value() || !it.value()->instance
+            || !it.value()->catalogSourceFn || !it.value()->normalizeRowsFn
+            || !it.value()->sourceFreeFn) {
+            return {};
+        }
+        LoadedPlugin* loaded = it.value();
+        instance = loaded->instance;
+        catalogSourceFn = loaded->catalogSourceFn;
+        sourceFreeFn = loaded->sourceFreeFn;
+        m_activePluginCalls.fetch_add(1, std::memory_order_acq_rel);
+    }
+    ActivePluginCallGuard callGuard{m_activePluginCalls};
+
     char* buf = nullptr;
     size_t len = 0;
     int rc = -1;
     try {
-        rc = loaded->catalogSourceFn(loaded->instance, &buf, &len);
+        rc = catalogSourceFn(instance, &buf, &len);
     } catch (...) {
         rc = -3;
     }
     if (rc != 0 || !buf) {
         if (buf)
-            loaded->sourceFreeFn(buf);
+            sourceFreeFn(buf);
         return {};
     }
     const QByteArray out(buf, static_cast<qsizetype>(len));
-    loaded->sourceFreeFn(buf);
+    sourceFreeFn(buf);
     return out;
 }
 
 QByteArray PluginHost::pluginNormalizeRows(const QString& id, const char* rows, size_t len) const
 {
-    if (!pluginHasCatalogSource(id))
-        return {};
-    LoadedPlugin* loaded = m_plugins.value(id);
+    ISourcePlugin* instance = nullptr;
+    int (*normalizeRowsFn)(ISourcePlugin*, const char*, size_t, char**, size_t*) = nullptr;
+    void (*sourceFreeFn)(char*) = nullptr;
+    {
+        QReadLocker lock(&m_pluginsLock);
+        const auto it = m_plugins.constFind(id);
+        if (it == m_plugins.constEnd() || !it.value() || !it.value()->instance
+            || !it.value()->catalogSourceFn || !it.value()->normalizeRowsFn
+            || !it.value()->sourceFreeFn) {
+            return {};
+        }
+        LoadedPlugin* loaded = it.value();
+        instance = loaded->instance;
+        normalizeRowsFn = loaded->normalizeRowsFn;
+        sourceFreeFn = loaded->sourceFreeFn;
+        m_activePluginCalls.fetch_add(1, std::memory_order_acq_rel);
+    }
+    ActivePluginCallGuard callGuard{m_activePluginCalls};
+
     char* buf = nullptr;
     size_t outLen = 0;
     int rc = -1;
     try {
-        rc = loaded->normalizeRowsFn(loaded->instance, rows, len, &buf, &outLen);
+        rc = normalizeRowsFn(instance, rows, len, &buf, &outLen);
     } catch (...) {
         rc = -3;
     }
     if (rc != 0 || !buf) {
         if (buf)
-            loaded->sourceFreeFn(buf);
+            sourceFreeFn(buf);
         return {};
     }
     const QByteArray out(buf, static_cast<qsizetype>(outLen));
-    loaded->sourceFreeFn(buf);
+    sourceFreeFn(buf);
     return out;
 }
 
@@ -747,6 +818,7 @@ QVector<CatalogEntry> PluginHost::loadPluginCatalog(const QString& id) const
 
 QVector<SourcePluginInfo> PluginHost::pluginInfos() const
 {
+    QReadLocker lock(&m_pluginsLock);
     QVector<SourcePluginInfo> infos;
     infos.reserve(m_plugins.size());
     for (auto it = m_plugins.constBegin(); it != m_plugins.constEnd(); ++it) {
@@ -758,6 +830,7 @@ QVector<SourcePluginInfo> PluginHost::pluginInfos() const
 
 ISourcePlugin* PluginHost::plugin(const QString& id) const
 {
+    QReadLocker lock(&m_pluginsLock);
     const auto it = m_plugins.constFind(id);
     if (it == m_plugins.constEnd() || !it.value())
         return nullptr;
@@ -766,6 +839,7 @@ ISourcePlugin* PluginHost::plugin(const QString& id) const
 
 bool PluginHost::hasPlugin(const QString& id) const
 {
+    QReadLocker lock(&m_pluginsLock);
     return m_plugins.contains(id);
 }
 
@@ -847,7 +921,14 @@ QVector<SourcePluginInfo> PluginHost::diskPluginInfos() const
 
 QStringList PluginHost::pluginIds() const
 {
+    QReadLocker lock(&m_pluginsLock);
     return m_plugins.keys();
+}
+
+int PluginHost::count() const
+{
+    QReadLocker lock(&m_pluginsLock);
+    return m_plugins.size();
 }
 
 } // namespace arachnel::core

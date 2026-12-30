@@ -42,7 +42,17 @@ public:
     {
         return std::nullopt;
     }
-    LaunchInfo launchInfo(const LibraryGame&) const override { return {}; }
+    LaunchInfo launchInfo(const LibraryGame&) const override
+    {
+        LaunchInfo info;
+        info.executable = QStringLiteral("C:/fake/game/bin/game.exe");
+        info.workingDirectory = QStringLiteral("C:/fake/game");
+        info.arguments = {QStringLiteral("--windowed"), QStringLiteral("--skip-intro")};
+        info.argumentsPrefix = {QStringLiteral("env"), QStringLiteral("TEST=1")};
+        info.wineDllOverrides = QStringLiteral("winmm=n,b");
+        info.environmentExtras.insert(QStringLiteral("FAKE_KEY"), QStringLiteral("FAKE_VAL"));
+        return info;
+    }
 };
 
 } // namespace

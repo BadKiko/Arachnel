@@ -261,11 +261,6 @@ QString gameOverlayPreloadPaths()
         if (soPaths.size() >= 2)
             break;
     }
-    if (soPaths.isEmpty()) {
-        const QString root = steamClientRoot();
-        soPaths = {root + QStringLiteral("/ubuntu12_32/gameoverlayrenderer.so"),
-                   root + QStringLiteral("/ubuntu12_64/gameoverlayrenderer.so")};
-    }
     return soPaths.join(QLatin1Char(':'));
 }
 
@@ -290,6 +285,7 @@ void appendSteamOverlayEnvironment(LaunchInfo* info, const QString& fakeSteamId,
     // dll" (126) on 32-bit titles and can trip OF.me self-protection.
     if (dirHasBundledSteamOverlayDll(overlayDir)
         || QDir(overlayDir).exists(QStringLiteral("OnlineFix.dll"))
+        || QDir(overlayDir).exists(QStringLiteral("OnlineFix32.dll"))
         || QDir(overlayDir).exists(QStringLiteral("OnlineFix64.dll"))) {
         // Explicit clear so host/Steam LD_PRELOAD cannot leak into Proton.
         info->environmentExtras.insert(QStringLiteral("LD_PRELOAD"), QString());
@@ -299,6 +295,8 @@ void appendSteamOverlayEnvironment(LaunchInfo* info, const QString& fakeSteamId,
     }
 
     const QString preload = gameOverlayPreloadPaths();
+    if (preload.isEmpty())
+        return;
     const QString existing = info->environmentExtras.value(QStringLiteral("LD_PRELOAD"));
     info->environmentExtras.insert(QStringLiteral("LD_PRELOAD"),
                                    existing.isEmpty() ? preload : existing + QLatin1Char(':') + preload);

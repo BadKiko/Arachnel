@@ -8,7 +8,7 @@ MD.ElevationRectangle {
 
     required property var page
 
-    readonly property bool showPanel: page.onLinux && page.installed && page.gameId.length > 0
+    readonly property bool showPanel: Boolean(page && page.onLinux && page.installed && (page.gameId ?? "").length > 0)
 
     property var containerInfo: ({})
 

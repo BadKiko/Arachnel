@@ -118,7 +118,12 @@ bool HttpDownloadSession::addJob(const QString& jobId, const QString& url, const
     m_impl->transfers.insert(jobId, transfer);
 
     connect(reply, &QNetworkReply::downloadProgress, this,
-            [this, jobId](qint64 received, qint64 total) {
+            [this, jobId, reply](qint64 received, qint64 total) {
+                if (!m_impl)
+                    return;
+                const auto current = m_impl->transfers.value(jobId);
+                if (!current || current->reply != reply)
+                    return;
                 const int progress = total > 0 ? static_cast<int>((received * 100) / total) : 0;
                 emit httpProgress(jobId, progress, received, total);
             });

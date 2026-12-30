@@ -120,6 +120,7 @@ void JobOrchestrator::cancelJob(const QString& jobId)
     persistJob(job);
     m_jobKinds.remove(jobId);
     m_pluginSpeed.remove(jobId);
+    m_pluginEstimatedTotal.remove(jobId);
 }
 
 void JobOrchestrator::toggleJobPause(const QString& jobId)

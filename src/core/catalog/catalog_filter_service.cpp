@@ -4,9 +4,11 @@
 #include "crash_log.h"
 #include "install_kind.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QPointer>
 #include <QReadLocker>
 #include <QThreadPool>
 #include <QTimer>
@@ -23,11 +25,19 @@ namespace arachnel::core {
 CatalogFilterService::CatalogFilterService(CatalogModel* model, QObject* parent)
     : QObject(parent)
     , m_model(model)
+    , m_soa(std::make_shared<const FilterSoA>())
+    , m_filterGeneration(std::make_shared<std::atomic<quint64>>(0))
 {
     m_refilterTimer = new QTimer(this);
     m_refilterTimer->setSingleShot(true);
     m_refilterTimer->setInterval(120);
     connect(m_refilterTimer, &QTimer::timeout, this, [this]() { applyFilter(m_activeQuery); });
+}
+
+CatalogFilterService::~CatalogFilterService()
+{
+    if (m_filterGeneration)
+        ++(*m_filterGeneration);
 }
 
 int CatalogFilterService::normalizePlayModeFilter(int filter)
@@ -50,21 +60,22 @@ quint32 CatalogFilterService::genreBitForFilter(const QString& genre) const
     return curatedGenreBit(canonicalizeGenreToken(trimmed));
 }
 
-quint8 CatalogFilterService::internSourceSlot(const QString& sourceId)
+quint8 CatalogFilterService::internSourceSlot(QStringList& sourceIdsBySlot, const QString& sourceId)
 {
-    for (int i = 0; i < m_sourceIdsBySlot.size(); ++i) {
-        if (m_sourceIdsBySlot.at(i) == sourceId)
+    for (int i = 0; i < sourceIdsBySlot.size(); ++i) {
+        if (sourceIdsBySlot.at(i) == sourceId)
             return static_cast<quint8>(i);
     }
-    if (m_sourceIdsBySlot.size() >= 32)
+    if (sourceIdsBySlot.size() >= 32)
         return 31;
-    m_sourceIdsBySlot.append(sourceId);
-    return static_cast<quint8>(m_sourceIdsBySlot.size() - 1);
+    sourceIdsBySlot.append(sourceId);
+    return static_cast<quint8>(sourceIdsBySlot.size() - 1);
 }
 
 void CatalogFilterService::refreshAvailableGenres()
 {
-    QStringList genres = curatedGenreKeysFromBits(m_presentGenreBits);
+    const quint32 bits = m_soa ? m_soa->presentGenreBits : 0;
+    QStringList genres = curatedGenreKeysFromBits(bits);
     const QString current = m_genreFilter.trimmed();
     if (!current.isEmpty() && !genres.contains(current))
         genres.prepend(current);
@@ -150,16 +161,12 @@ namespace {
 constexpr int kMaxVisibleBrowse = std::numeric_limits<int>::max();
 constexpr int kMaxVisibleSearch = std::numeric_limits<int>::max();
 
-struct FilterSoA {
-    QVector<CatalogFilterRow> rows;
-    QVector<CatalogSearchEntry> searchEntries;
-    QStringList sourceIdsBySlot;
-    quint32 presentGenreBits = 0;
-};
+} // namespace
 
-FilterSoA buildFilterSoA(const QVector<CatalogEntry>* cachePtr)
+CatalogFilterService::FilterSoA CatalogFilterService::buildFilterSoA(
+    const QVector<CatalogEntry>* cachePtr)
 {
-    FilterSoA out;
+    CatalogFilterService::FilterSoA out;
     if (!cachePtr)
         return out;
     const int n = cachePtr->size();
@@ -214,28 +221,27 @@ FilterSoA buildFilterSoA(const QVector<CatalogEntry>* cachePtr)
     return out;
 }
 
-} // namespace
-
 void CatalogFilterService::rebuildFilterTable()
 {
-    FilterSoA built;
+    std::shared_ptr<FilterSoA> built;
     if (m_cacheLock) {
         QWriteLocker locker(m_cacheLock);
-        built = buildFilterSoA(m_cache);
+        built = std::make_shared<FilterSoA>(buildFilterSoA(m_cache));
     } else {
-        built = buildFilterSoA(m_cache);
+        built = std::make_shared<FilterSoA>(buildFilterSoA(m_cache));
     }
-    m_rows = std::move(built.rows);
-    m_searchEntries = std::move(built.searchEntries);
-    m_sourceIdsBySlot = std::move(built.sourceIdsBySlot);
-    m_presentGenreBits = built.presentGenreBits;
+    m_soa = std::move(built);
     m_builtEpoch = m_tableEpoch;
+    m_sortedByMode.clear();
+    ++m_sortEpoch;
     refreshAvailableGenres();
 }
 
 void CatalogFilterService::invalidateTable()
 {
     ++m_tableEpoch;
+    m_sortedByMode.clear();
+    ++m_sortEpoch;
 }
 
 void CatalogFilterService::rebuildPresentGenresOnly()
@@ -253,9 +259,17 @@ void CatalogFilterService::rebuildPresentGenresOnly()
     } else {
         scan(m_cache);
     }
-    if (bits == m_presentGenreBits)
+    const quint32 currentBits = m_soa ? m_soa->presentGenreBits : 0;
+    if (bits == currentBits)
         return;
-    m_presentGenreBits = bits;
+    std::shared_ptr<FilterSoA> next;
+    if (m_soa && m_soa.use_count() == 1) {
+        next = std::const_pointer_cast<FilterSoA>(m_soa);
+    } else {
+        next = m_soa ? std::make_shared<FilterSoA>(*m_soa) : std::make_shared<FilterSoA>();
+    }
+    next->presentGenreBits = bits;
+    m_soa = std::move(next);
     refreshAvailableGenres();
 }
 
@@ -263,56 +277,78 @@ void CatalogFilterService::syncFilterRow(int cacheIndex)
 {
     if (!m_cache || cacheIndex < 0)
         return;
+    std::shared_ptr<FilterSoA> next;
+    auto prepareNext = [&]() -> FilterSoA* {
+        if (!next) {
+            if (m_soa && m_soa.use_count() == 1) {
+                next = std::const_pointer_cast<FilterSoA>(m_soa);
+            } else {
+                next = m_soa ? std::make_shared<FilterSoA>(*m_soa) : std::make_shared<FilterSoA>();
+            }
+        }
+        return next.get();
+    };
+
+    const int curRows = m_soa ? m_soa->rows.size() : 0;
+    const int curSearch = m_soa ? m_soa->searchEntries.size() : 0;
     CatalogFilterRow row;
     CatalogSearchEntry searchEntry;
     quint32 bits = 0;
+    QString sourceId;
     bool inRange = false;
     if (m_cacheLock) {
         QWriteLocker locker(m_cacheLock);
         if (cacheIndex >= m_cache->size())
             return;
-        if (m_rows.size() != m_cache->size() || m_searchEntries.size() != m_cache->size()) {
+        if (curRows != m_cache->size() || curSearch != m_cache->size()) {
             locker.unlock();
             // Huge catalogs: never rebuild SoA on the UI thread from enrich.
             scheduleRefilter();
             return;
         }
         const CatalogEntry& entry = m_cache->at(cacheIndex);
-        const quint8 slot = internSourceSlot(entry.sourceId);
+        sourceId = entry.sourceId;
+        FilterSoA* writable = prepareNext();
+        const quint8 slot = internSourceSlot(writable->sourceIdsBySlot, sourceId);
         row = catalogFilterRowFromEntry(entry, slot);
         searchEntry = CatalogSearchEntry::fromEntry(entry);
         bits = entry.genreBits;
-        m_rows[cacheIndex] = row;
-        m_searchEntries[cacheIndex] = std::move(searchEntry);
+        writable->rows[cacheIndex] = row;
+        writable->searchEntries[cacheIndex] = std::move(searchEntry);
         inRange = true;
     } else {
         if (cacheIndex >= m_cache->size())
             return;
-        if (m_rows.size() != m_cache->size() || m_searchEntries.size() != m_cache->size()) {
+        if (curRows != m_cache->size() || curSearch != m_cache->size()) {
             scheduleRefilter();
             return;
         }
         const CatalogEntry& entry = m_cache->at(cacheIndex);
-        const quint8 slot = internSourceSlot(entry.sourceId);
+        sourceId = entry.sourceId;
+        FilterSoA* writable = prepareNext();
+        const quint8 slot = internSourceSlot(writable->sourceIdsBySlot, sourceId);
         row = catalogFilterRowFromEntry(entry, slot);
         searchEntry = CatalogSearchEntry::fromEntry(entry);
-        m_rows[cacheIndex] = row;
-        m_searchEntries[cacheIndex] = std::move(searchEntry);
+        writable->rows[cacheIndex] = row;
+        writable->searchEntries[cacheIndex] = std::move(searchEntry);
         bits = entry.genreBits;
         inRange = true;
     }
-    if (!inRange)
+    if (!inRange || !next)
         return;
-    const quint32 before = m_presentGenreBits;
-    m_presentGenreBits |= bits;
-    if (m_presentGenreBits != before)
+    const quint32 before = next->presentGenreBits;
+    next->presentGenreBits |= bits;
+    m_soa = std::move(next);
+    m_sortedByMode.clear();
+    ++m_sortEpoch;
+    if (m_soa->presentGenreBits != before)
         refreshAvailableGenres();
 }
 
 void CatalogFilterService::applyFilterResult(quint64 generation, QVector<int> indices,
                                              qint64 elapsedMs, int cacheSize, const QString& needle)
 {
-    if (generation != m_filterGeneration.load(std::memory_order_relaxed) || !m_model)
+    if (generation != m_filterGeneration->load(std::memory_order_relaxed) || !m_model)
         return;
     if (m_cache && cacheSize != m_cache->size())
         return;
@@ -342,15 +378,19 @@ void CatalogFilterService::applyFilter(const QString& query)
     if (!m_model || !m_cache)
         return;
 
+    std::shared_ptr<const FilterSoA> soaSnap = m_soa;
+    const int soaRows = soaSnap ? soaSnap->rows.size() : 0;
+    const int soaSearch = soaSnap ? soaSnap->searchEntries.size() : 0;
     bool needRebuild = false;
     if (m_cacheLock) {
         QReadLocker locker(m_cacheLock);
-        needRebuild = m_rows.size() != m_cache->size() || m_searchEntries.size() != m_cache->size();
+        needRebuild = soaRows != m_cache->size() || soaSearch != m_cache->size();
     } else {
-        needRebuild = m_rows.size() != m_cache->size() || m_searchEntries.size() != m_cache->size();
+        needRebuild = soaRows != m_cache->size() || soaSearch != m_cache->size();
     }
     needRebuild = needRebuild || m_builtEpoch != m_tableEpoch;
     const quint64 tableEpoch = m_tableEpoch;
+    const quint64 sortEpoch = m_sortEpoch;
 
     m_activeQuery = query;
     m_filterCutoffDay = 0;
@@ -362,7 +402,7 @@ void CatalogFilterService::applyFilter(const QString& query)
         m_filterCutoffDay = QDate::currentDate().addDays(-days).toJulianDay();
     }
 
-    const quint64 generation = ++m_filterGeneration;
+    const quint64 generation = ++(*m_filterGeneration);
     m_model->bindSource(m_cache);
 
     FilterSnapshot snap;
@@ -383,50 +423,58 @@ void CatalogFilterService::applyFilter(const QString& query)
         || m_hasAddonsFilter || snap.genreBit != 0 || m_playModeFilter > 0 || snap.checkSource
         || snap.hideAdult;
 
+    std::shared_ptr<const QVector<int>> preSorted;
+    if (snap.query.isEmpty && !needRebuild)
+        preSorted = m_sortedByMode.value(snap.sortMode);
+
     QVector<CatalogEntry>* cachePtr = m_cache;
     QReadWriteLock* lock = m_cacheLock;
     const QStringList hiddenIds = m_hiddenSourceIds;
+    std::shared_ptr<std::atomic<quint64>> gen = m_filterGeneration;
+    QPointer<CatalogFilterService> self(this);
 
     QThreadPool::globalInstance()->start(
-        [this, generation, snap, cachePtr, lock, needRebuild, hiddenIds, tableEpoch]() {
+        [self, gen, generation, snap, cachePtr, lock, needRebuild, hiddenIds, tableEpoch,
+         sortEpoch, soaSnap, preSorted]() {
             QElapsedTimer timer;
             timer.start();
 
-            FilterSoA rebuilt;
+            std::shared_ptr<const FilterSoA> activeSoa;
+            std::shared_ptr<const FilterSoA> rebuilt;
             bool builtFresh = false;
-            const QVector<CatalogFilterRow>* rowsPtr = nullptr;
-            const QVector<CatalogSearchEntry>* searchPtr = nullptr;
-            QStringList sourceIds;
-
             auto loadSoA = [&]() -> bool {
                 if (!cachePtr)
                     return false;
-                if (needRebuild || m_rows.size() != cachePtr->size()
-                    || m_searchEntries.size() != cachePtr->size()) {
-                    rebuilt = buildFilterSoA(cachePtr);
-                    rowsPtr = &rebuilt.rows;
-                    searchPtr = &rebuilt.searchEntries;
-                    sourceIds = rebuilt.sourceIdsBySlot;
+                if (needRebuild || !soaSnap || soaSnap->rows.size() != cachePtr->size()
+                    || soaSnap->searchEntries.size() != cachePtr->size()) {
+                    rebuilt = std::make_shared<FilterSoA>(buildFilterSoA(cachePtr));
+                    activeSoa = rebuilt;
                     builtFresh = true;
                 } else {
-                    rowsPtr = &m_rows;
-                    searchPtr = &m_searchEntries;
-                    sourceIds = m_sourceIdsBySlot;
+                    activeSoa = soaSnap;
                 }
-                return rowsPtr && searchPtr;
+                return activeSoa != nullptr;
             };
 
-            if (lock) {
-                QReadLocker locker(lock);
-                if (!loadSoA())
-                    return;
+            if (needRebuild || !soaSnap) {
+                if (lock) {
+                    QReadLocker locker(lock);
+                    if (!loadSoA())
+                        return;
+                } else {
+                    if (!loadSoA())
+                        return;
+                }
             } else {
-                if (!loadSoA())
-                    return;
+                activeSoa = soaSnap;
             }
 
-            if (generation != m_filterGeneration.load(std::memory_order_relaxed))
+            if (generation != gen->load(std::memory_order_relaxed))
                 return;
+
+            const QVector<CatalogFilterRow>* rowsPtr = &activeSoa->rows;
+            const QVector<CatalogSearchEntry>* searchPtr = &activeSoa->searchEntries;
+            const QStringList& sourceIds = activeSoa->sourceIdsBySlot;
 
             FilterSnapshot localSnap = snap;
             if (localSnap.checkSource) {
@@ -457,32 +505,72 @@ void CatalogFilterService::applyFilter(const QString& query)
             };
             QVector<ScoredIndex> scoredMatches;
             QVector<int> indices;
+            std::shared_ptr<const QVector<int>> newPreSorted;
             int cacheSize = 0;
-            CatalogModel::SortMode mode = CatalogModel::SortNewest;
+            const CatalogModel::SortMode mode = static_cast<CatalogModel::SortMode>(localSnap.sortMode);
             const bool hasSearch = !localSnap.query.isEmpty;
+            const bool usePreSorted = !hasSearch && !builtFresh && preSorted
+                && preSorted->size() == rowsPtr->size();
 
-            auto scanCache = [&]() -> bool {
-                if (!cachePtr || !rowsPtr || !searchPtr)
-                    return false;
-                cacheSize = cachePtr->size();
-                if (rowsPtr->size() != cacheSize || searchPtr->size() != cacheSize)
-                    return false;
-
-                if (!hasSearch && !localSnap.anySideFilter) {
-                    indices.resize(cacheSize);
-                    std::iota(indices.begin(), indices.end(), 0);
-                } else if (!hasSearch) {
+            if (usePreSorted) {
+                cacheSize = rowsPtr->size();
+                if (!localSnap.anySideFilter) {
+                    indices = *preSorted;
+                } else {
                     indices.reserve(qMin(cacheSize, kMaxVisibleBrowse));
                     for (int i = 0; i < cacheSize; ++i) {
                         if ((i & 0x3FF) == 0
-                            && generation != m_filterGeneration.load(std::memory_order_relaxed)) {
-                            return false;
+                            && generation != gen->load(std::memory_order_relaxed)) {
+                            return;
                         }
-                        if (!rowMatches(rowsPtr->at(i), localSnap))
-                            continue;
-                        indices.append(i);
+                        const int idx = preSorted->at(i);
+                        if (rowMatches(rowsPtr->at(idx), localSnap))
+                            indices.append(idx);
                     }
+                }
+            } else if (!hasSearch) {
+                cacheSize = rowsPtr->size();
+                auto fullOrder = std::make_shared<QVector<int>>();
+                fullOrder->resize(cacheSize);
+                std::iota(fullOrder->begin(), fullOrder->end(), 0);
+                auto cmp = [cachePtr, mode](int ai, int bi) {
+                    return catalogEntryLess(cachePtr->at(ai), cachePtr->at(bi), mode);
+                };
+                if (!cachePtr)
+                    return;
+                if (lock) {
+                    QReadLocker locker(lock);
+                    if (cacheSize != cachePtr->size())
+                        return;
+                    std::stable_sort(fullOrder->begin(), fullOrder->end(), cmp);
                 } else {
+                    std::stable_sort(fullOrder->begin(), fullOrder->end(), cmp);
+                }
+                if (generation != gen->load(std::memory_order_relaxed))
+                    return;
+                newPreSorted = fullOrder;
+                if (!localSnap.anySideFilter) {
+                    indices = *fullOrder;
+                } else {
+                    indices.reserve(qMin(cacheSize, kMaxVisibleBrowse));
+                    for (int i = 0; i < cacheSize; ++i) {
+                        if ((i & 0x3FF) == 0
+                            && generation != gen->load(std::memory_order_relaxed)) {
+                            return;
+                        }
+                        const int idx = fullOrder->at(i);
+                        if (rowMatches(rowsPtr->at(idx), localSnap))
+                            indices.append(idx);
+                    }
+                }
+            } else {
+                auto scanSearch = [&]() -> bool {
+                    if (!cachePtr || !rowsPtr || !searchPtr)
+                        return false;
+                    cacheSize = cachePtr->size();
+                    if (rowsPtr->size() != cacheSize || searchPtr->size() != cacheSize)
+                        return false;
+
                     // Whole words first. Only when that finds too little is the query widened to an
                     // unfinished last word, then typos, then sound-alikes across scripts, so a
                     // precise query never gets noise from the looser levels.
@@ -494,7 +582,7 @@ void CatalogFilterService::applyFilter(const QString& query)
                         for (int i = 0; i < cacheSize; ++i) {
                             if ((i & 0x3FF) == 0
                                 && generation
-                                       != m_filterGeneration.load(std::memory_order_relaxed)) {
+                                       != gen->load(std::memory_order_relaxed)) {
                                 return false;
                             }
                             if (!rowMatches(rowsPtr->at(i), localSnap))
@@ -541,24 +629,21 @@ void CatalogFilterService::applyFilter(const QString& query)
                                            }),
                             scoredMatches.end());
                     }
+                    return true;
+                };
+
+                if (lock) {
+                    QReadLocker locker(lock);
+                    if (!scanSearch())
+                        return;
+                } else {
+                    if (!scanSearch())
+                        return;
                 }
-                mode = static_cast<CatalogModel::SortMode>(localSnap.sortMode);
-                return true;
-            };
 
-            if (lock) {
-                QReadLocker locker(lock);
-                if (!scanCache())
+                if (generation != gen->load(std::memory_order_relaxed))
                     return;
-            } else {
-                if (!scanCache())
-                    return;
-            }
 
-            if (generation != m_filterGeneration.load(std::memory_order_relaxed))
-                return;
-
-            if (hasSearch) {
                 auto sortScored = [&](const ScoredIndex& a, const ScoredIndex& b) {
                     if (a.score != b.score)
                         return a.score > b.score;
@@ -579,32 +664,9 @@ void CatalogFilterService::applyFilter(const QString& query)
                 indices.reserve(scoredMatches.size());
                 for (const ScoredIndex& sm : scoredMatches)
                     indices.append(sm.index);
-            } else {
-                const int cap = kMaxVisibleBrowse;
-                auto cmp = [cachePtr, mode](int ai, int bi) {
-                    return catalogEntryLess(cachePtr->at(ai), cachePtr->at(bi), mode);
-                };
-                auto sortIndices = [&]() {
-                    if (!cachePtr)
-                        return;
-                    if (indices.size() > cap) {
-                        std::partial_sort(indices.begin(), indices.begin() + cap, indices.end(), cmp);
-                        indices.resize(cap);
-                    } else {
-                        std::stable_sort(indices.begin(), indices.end(), cmp);
-                    }
-                };
-                if (lock && cachePtr) {
-                    QReadLocker locker(lock);
-                    if (cacheSize != cachePtr->size())
-                        return;
-                    sortIndices();
-                } else {
-                    sortIndices();
-                }
             }
 
-            if (generation != m_filterGeneration.load(std::memory_order_relaxed))
+            if (generation != gen->load(std::memory_order_relaxed))
                 return;
 
             // GridView + required-property delegates Abort around ~100k inserts.
@@ -612,24 +674,36 @@ void CatalogFilterService::applyFilter(const QString& query)
             if (indices.size() > cap)
                 indices.resize(cap);
 
+            QObject* app = QCoreApplication::instance();
+            if (!app)
+                return;
             const qint64 ms = timer.elapsed();
             const QString queryStr = localSnap.query.rawQuery;
             const bool commitSoA = builtFresh;
+            const int sortModeKey = localSnap.sortMode;
             QTimer::singleShot(
-                0, this,
-                [this, generation, indices = std::move(indices), ms, cacheSize, queryStr, commitSoA,
-                 rebuilt = std::move(rebuilt), tableEpoch]() mutable {
-                    if (generation != m_filterGeneration.load(std::memory_order_relaxed))
+                0, app,
+                [self, gen, generation, indices = std::move(indices), ms, cacheSize, queryStr,
+                 commitSoA, rebuilt = std::move(rebuilt), newPreSorted = std::move(newPreSorted),
+                 sortModeKey, tableEpoch, sortEpoch]() mutable {
+                    if (!self)
                         return;
-                    if (commitSoA) {
-                        m_rows = std::move(rebuilt.rows);
-                        m_searchEntries = std::move(rebuilt.searchEntries);
-                        m_sourceIdsBySlot = std::move(rebuilt.sourceIdsBySlot);
-                        m_presentGenreBits = rebuilt.presentGenreBits;
-                        m_builtEpoch = tableEpoch;
-                        refreshAvailableGenres();
+                    if (generation != gen->load(std::memory_order_relaxed))
+                        return;
+                    const bool sortValid = (sortEpoch == self->m_sortEpoch);
+                    if (commitSoA && tableEpoch == self->m_tableEpoch) {
+                        self->m_soa = std::move(rebuilt);
+                        self->m_builtEpoch = tableEpoch;
+                        self->m_sortedByMode.clear();
+                        ++self->m_sortEpoch;
+                        self->refreshAvailableGenres();
                     }
-                    applyFilterResult(generation, std::move(indices), ms, cacheSize, queryStr);
+                    if (newPreSorted && tableEpoch == self->m_tableEpoch
+                        && sortValid
+                        && (!self->m_cache || cacheSize == self->m_cache->size())) {
+                        self->m_sortedByMode.insert(sortModeKey, std::move(newPreSorted));
+                    }
+                    self->applyFilterResult(generation, std::move(indices), ms, cacheSize, queryStr);
                 });
         });
 }

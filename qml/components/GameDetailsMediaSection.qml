@@ -22,6 +22,8 @@ ColumnLayout {
     readonly property real mediaCornerRadius: MD.Token.shape.corner.large
     readonly property real stripTileWidth: 234
     readonly property real stripTileHeight: 132
+    readonly property int stripDecodeWidth: Math.round(stripTileWidth * 2)
+    readonly property int stripDecodeHeight: Math.round(stripTileHeight * 2)
     readonly property int skeletonTileCount: 5
 
     readonly property var mediaStripModel: {
@@ -124,6 +126,9 @@ ColumnLayout {
                 visible: false
                 source: mediaTile.isSkeleton ? "" : mediaTile.imageSource
                 asynchronous: true
+                cache: true
+                sourceSize.width: root.stripDecodeWidth
+                sourceSize.height: root.stripDecodeHeight
             }
 
             readonly property bool imageReady: mediaTile.isSkeleton
@@ -211,6 +216,9 @@ ColumnLayout {
                 elevation: MD.Token.elevation.level0
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                cache: true
+                sourceSize.width: root.stripDecodeWidth
+                sourceSize.height: root.stripDecodeHeight
                 visible: !mediaTile.isSkeleton && mediaTile.imageSource.length > 0
                 opacity: mediaTile.imageReady ? 1 : 0
 

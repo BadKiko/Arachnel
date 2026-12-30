@@ -11,6 +11,7 @@
 #include "steamworks_install_scripts.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QEventLoop>
@@ -144,7 +145,8 @@ bool appendCdnVcSteps(QNetworkAccessManager* network, const QString& cacheDir,
 
 bool runProtonInstallerSteps(const QVector<RedistInstallStep>& steps, const QString& cacheDir,
                              const QString& depotId, const QString& protonExecutable,
-                             const QProcessEnvironment& env)
+                             const QProcessEnvironment& env, int* lastExitCodeOut = nullptr,
+                             QString* lastErrorOut = nullptr)
 {
     bool ranAny = false;
     for (const RedistInstallStep& step : steps) {
@@ -177,8 +179,17 @@ bool runProtonInstallerSteps(const QVector<RedistInstallStep>& steps, const QStr
                            &stepError, staged);
 #endif
         ranAny = true;
-        Q_UNUSED(exitCode);
-        Q_UNUSED(stepError);
+        if (exitCode != 0 || !stepError.isEmpty()) {
+            qWarning().noquote()
+                << QStringLiteral("Runtime installer failed (depot=%1, exe=%2, exit=%3): %4")
+                       .arg(depotId, QFileInfo(staged).fileName())
+                       .arg(exitCode)
+                       .arg(stepError);
+            if (lastExitCodeOut)
+                *lastExitCodeOut = exitCode;
+            if (lastErrorOut && !stepError.isEmpty())
+                *lastErrorOut = stepError;
+        }
     }
     return ranAny;
 }
@@ -265,7 +276,10 @@ bool RuntimeDependencyService::installDepotIntoContainer(
     const QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
 #endif
 
-    runProtonInstallerSteps(steps, cacheDir, depot.depotId, protonExecutable, env);
+    int lastExitCode = 0;
+    QString lastStepError;
+    runProtonInstallerSteps(steps, cacheDir, depot.depotId, protonExecutable, env,
+                            &lastExitCode, &lastStepError);
 
     auto markOk = [&]() {
         containers.markDepotInstalled(request.gameId, request.steamAppId, depot.depotId);
@@ -302,7 +316,8 @@ bool RuntimeDependencyService::installDepotIntoContainer(
                 onStatus(QCoreApplication::translate("Core", "Installing runtime: %1")
                              .arg(depot.label));
             }
-            runProtonInstallerSteps(cdnSteps, cacheDir, depot.depotId, protonExecutable, env);
+            runProtonInstallerSteps(cdnSteps, cacheDir, depot.depotId, protonExecutable, env,
+                                    &lastExitCode, &lastStepError);
             if (probeOk())
                 return markOk();
         }
@@ -315,9 +330,15 @@ bool RuntimeDependencyService::installDepotIntoContainer(
     }
 
     if (errorOut && errorOut->isEmpty()) {
-        *errorOut = QCoreApplication::translate(
-                        "Core", "Runtime install did not register in the Proton prefix: %1")
-                        .arg(depot.label);
+        QString message = QCoreApplication::translate(
+                              "Core", "Runtime install did not register in the Proton prefix: %1")
+                              .arg(depot.label);
+        if (!lastStepError.isEmpty()) {
+            message += QStringLiteral(" (%1)").arg(lastStepError);
+        } else if (lastExitCode != 0) {
+            message += QStringLiteral(" (exit %1)").arg(lastExitCode);
+        }
+        *errorOut = message;
     }
     return false;
 }

@@ -510,6 +510,8 @@ Item {
                         elevation: MD.Token.elevation.level0
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
+                        sourceSize.width: 1920
+                        sourceSize.height: 1080
                     }
                 }
 
@@ -561,6 +563,9 @@ Item {
                         elevation: MD.Token.elevation.level0
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
+                        cache: true
+                        sourceSize.width: 224
+                        sourceSize.height: 126
                     }
 
                     Rectangle {

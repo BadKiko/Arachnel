@@ -360,6 +360,8 @@ MD.BottomSheet {
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 cache: true
+                                sourceSize.width: 192
+                                sourceSize.height: 108
                             }
                         }
 
@@ -409,6 +411,8 @@ MD.BottomSheet {
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     cache: true
+                                    sourceSize.width: 256
+                                    sourceSize.height: 144
                                 }
                             }
                         }

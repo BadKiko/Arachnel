@@ -4,11 +4,13 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFuture>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtConcurrent>
 
 // The host logs through this; the real one writes into the user's data folder.
 namespace arachnel {
@@ -213,6 +215,110 @@ private slots:
         QVERIFY2(host.installFromArach(package), qPrintable(host.lastError()));
         QVERIFY(!host.lastInstallPostponed());
         host.setBeforeUnloadHook({});
+    }
+
+    void launchInfoStringsAreDetached()
+    {
+        LaunchInfo localRaw;
+        localRaw.executable = QStringLiteral("C:/local/game.exe");
+        localRaw.workingDirectory = QStringLiteral("C:/local");
+        localRaw.arguments = {QStringLiteral("--arg")};
+        localRaw.argumentsPrefix = {QStringLiteral("--prefix")};
+        localRaw.wineDllOverrides = QStringLiteral("winmm=n,b");
+        const QString rawKey = QStringLiteral("KEY");
+        const QString rawVal = QStringLiteral("VAL");
+        localRaw.environmentExtras.insert(rawKey, rawVal);
+
+        const LaunchInfo localCopy = detachedCopy(localRaw);
+        QVERIFY(localCopy.executable.constData() != localRaw.executable.constData());
+        QVERIFY(localCopy.workingDirectory.constData() != localRaw.workingDirectory.constData());
+        QVERIFY(localCopy.arguments.constFirst().constData()
+                != localRaw.arguments.constFirst().constData());
+        QVERIFY(localCopy.argumentsPrefix.constFirst().constData()
+                != localRaw.argumentsPrefix.constFirst().constData());
+        QVERIFY(localCopy.wineDllOverrides.constData() != localRaw.wineDllOverrides.constData());
+        const auto envIt = localCopy.environmentExtras.constFind(rawKey);
+        QVERIFY(envIt != localCopy.environmentExtras.constEnd());
+        QVERIFY(envIt.key().constData() != rawKey.constData());
+        QVERIFY(envIt.value().constData() != rawVal.constData());
+
+        PluginHost host;
+        QVERIFY2(host.installFromArach(package), qPrintable(host.lastError()));
+        ISourcePlugin* plugin = host.plugin(QStringLiteral("fake"));
+        QVERIFY(plugin);
+
+        const LaunchInfo info = detachedCopy(plugin->launchInfo({}));
+        QVERIFY2(host.uninstallPlugin(QStringLiteral("fake")), qPrintable(host.lastError()));
+
+        QCOMPARE(info.executable, QStringLiteral("C:/fake/game/bin/game.exe"));
+        QCOMPARE(info.workingDirectory, QStringLiteral("C:/fake/game"));
+        QCOMPARE(info.arguments,
+                 (QStringList{QStringLiteral("--windowed"), QStringLiteral("--skip-intro")}));
+        QCOMPARE(info.argumentsPrefix, (QStringList{QStringLiteral("env"), QStringLiteral("TEST=1")}));
+        QCOMPARE(info.wineDllOverrides, QStringLiteral("winmm=n,b"));
+        QCOMPARE(info.environmentExtras.size(), 1);
+        QCOMPARE(info.environmentExtras.value(QStringLiteral("FAKE_KEY")),
+                 QStringLiteral("FAKE_VAL"));
+    }
+
+    void concurrentPluginHostReads()
+    {
+        PluginHost host;
+        QVERIFY2(host.installFromArach(package), qPrintable(host.lastError()));
+        const QString id = QStringLiteral("fake");
+
+        // Phase A: concurrent reads including catalog payload through ActivePluginCallGuard.
+        QList<QFuture<bool>> readers;
+        for (int t = 0; t < 4; ++t) {
+            readers.append(QtConcurrent::run([&host, id]() {
+                for (int i = 0; i < 100; ++i) {
+                    if (!host.hasPlugin(id) || host.count() != 1)
+                        return false;
+                    if (host.pluginIds() != QStringList{id})
+                        return false;
+                    if (!host.pluginOwnsDownload(id) || host.pluginApiVersion(id) <= 0)
+                        return false;
+                    if (!host.pluginCatalogEntryLayoutTrusted(id) || host.pluginHasCatalogSource(id))
+                        return false;
+                    if (host.pluginInfos().size() != 1 || !host.plugin(id))
+                        return false;
+                    if (host.loadPluginCatalogPayload(id, nullptr, false).isEmpty())
+                        return false;
+                }
+                return true;
+            }));
+        }
+        for (QFuture<bool>& future : readers) {
+            future.waitForFinished();
+            QVERIFY(future.result());
+        }
+        QVERIFY(!host.hasInFlightPluginWorkers());
+
+        // Phase B: metadata reads guarded by m_pluginsLock racing with host.scan().
+        std::atomic<bool> stop{false};
+        QList<QFuture<void>> metaReaders;
+        for (int t = 0; t < 4; ++t) {
+            metaReaders.append(QtConcurrent::run([&host, &stop, id]() {
+                while (!stop.load(std::memory_order_acquire)) {
+                    (void)host.pluginInfos();
+                    (void)host.hasPlugin(id);
+                    (void)host.pluginIds();
+                    (void)host.count();
+                    (void)host.pluginOwnsDownload(id);
+                    (void)host.pluginApiVersion(id);
+                    (void)host.pluginCatalogEntryLayoutTrusted(id);
+                    (void)host.pluginHasCatalogSource(id);
+                }
+            }));
+        }
+        for (int i = 0; i < 5; ++i)
+            host.scan();
+        stop.store(true, std::memory_order_release);
+        for (QFuture<void>& future : metaReaders)
+            future.waitForFinished();
+
+        QVERIFY(host.hasPlugin(id));
+        QCOMPARE(host.count(), 1);
     }
 };
 

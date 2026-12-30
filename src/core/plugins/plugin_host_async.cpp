@@ -16,6 +16,7 @@
 #include <QJsonObject>
 #include <QMutexLocker>
 #include <QProcess>
+#include <QReadLocker>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -62,6 +63,8 @@ void PluginHost::waitForInFlightPluginWorkers()
 
 bool PluginHost::hasInFlightPluginWorkers() const
 {
+    if (m_activePluginCalls.load(std::memory_order_acquire) > 0)
+        return true;
     QMutexLocker lock(&m_pluginWorkerMutex);
     for (const QFuture<void>& future : m_pluginWorkerFutures) {
         if (!future.isFinished())
@@ -174,6 +177,7 @@ void PluginHost::setOwnedDownloadPaused(const QString& pluginId, const QString& 
 
 bool PluginHost::pluginOwnsDownload(const QString& pluginId) const
 {
+    QReadLocker lock(&m_pluginsLock);
     const auto it = m_plugins.constFind(pluginId);
     if (it == m_plugins.constEnd() || !it.value())
         return false;
@@ -184,6 +188,7 @@ bool PluginHost::pluginOwnsDownload(const QString& pluginId) const
 
 int PluginHost::pluginApiVersion(const QString& pluginId) const
 {
+    QReadLocker lock(&m_pluginsLock);
     const auto it = m_plugins.constFind(pluginId);
     if (it == m_plugins.constEnd() || !it.value())
         return 0;
@@ -192,6 +197,7 @@ int PluginHost::pluginApiVersion(const QString& pluginId) const
 
 bool PluginHost::pluginCatalogEntryLayoutTrusted(const QString& pluginId) const
 {
+    QReadLocker lock(&m_pluginsLock);
     const auto it = m_plugins.constFind(pluginId);
     if (it == m_plugins.constEnd() || !it.value())
         return false;

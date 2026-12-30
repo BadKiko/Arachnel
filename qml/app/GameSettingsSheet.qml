@@ -311,9 +311,12 @@ MD.BottomSheet {
                         MD.FilterChip {
                             required property var modelData
 
-                            text: modelData.name
-                            checked: (root.info.protonId ?? "") === modelData.id
-                            onClicked: Core.setGameProtonId(root.gameId, modelData.id)
+                            text: modelData?.name ?? ""
+                            checked: (root.info?.protonId ?? "") === (modelData?.id ?? "")
+                            onClicked: {
+                                if (modelData)
+                                    Core.setGameProtonId(root.gameId, modelData.id ?? "")
+                            }
                         }
                     }
                 }
@@ -390,8 +393,8 @@ MD.BottomSheet {
                     AppTextField {
                         id: exeField
                         Layout.fillWidth: true
-                        placeholderText: (root.info.defaultExecutableName ?? "").length > 0
-                                         ? qsTr("Default: %1").arg(root.info.defaultExecutableName)
+                        placeholderText: (root.info?.defaultExecutableName ?? "").length > 0
+                                         ? qsTr("Default: %1").arg(root.info?.defaultExecutableName ?? "")
                                          : qsTr("Custom executable (optional)")
                         onEditingFinished: Core.setGameExecutableOverride(root.gameId, text)
                     }
@@ -413,8 +416,8 @@ MD.BottomSheet {
 
                 MD.Label {
                     Layout.fillWidth: true
-                    visible: (root.info.defaultExecutable ?? "").length > 0 && !exeField.text.length
-                    text: qsTr("Default executable: %1").arg(root.info.defaultExecutable)
+                    visible: (root.info?.defaultExecutable ?? "").length > 0 && !exeField.text.length
+                    text: qsTr("Default executable: %1").arg(root.info?.defaultExecutable ?? "")
                     color: MD.Token.color.on_surface_variant
                     typescale: MD.Token.typescale.body_small
                     elide: Text.ElideMiddle
@@ -505,6 +508,7 @@ MD.BottomSheet {
                         spacing: MD.Token.spacing.extra_small
 
                         Rectangle {
+                            id: askCard
                             Layout.fillWidth: true
                             implicitHeight: askRow.implicitHeight + MD.Token.spacing.small * 2
                             radius: MD.Token.shape.corner.small
@@ -534,7 +538,7 @@ MD.BottomSheet {
                                     height: 16
                                     radius: 8
                                     border.width: 2
-                                    border.color: parent.parent.isSelected ? MD.Token.color.primary : MD.Token.color.outline
+                                    border.color: askCard.isSelected ? MD.Token.color.primary : MD.Token.color.outline
                                     color: "transparent"
                                     Layout.alignment: Qt.AlignVCenter
                                     Rectangle {
@@ -543,7 +547,7 @@ MD.BottomSheet {
                                         height: 8
                                         radius: 4
                                         color: MD.Token.color.primary
-                                        visible: parent.parent.parent.isSelected
+                                        visible: askCard.isSelected
                                     }
                                 }
 
@@ -551,7 +555,7 @@ MD.BottomSheet {
                                     Layout.fillWidth: true
                                     text: qsTr("Always ask before launch")
                                     typescale: MD.Token.typescale.body_medium
-                                    color: parent.parent.isSelected ? MD.Token.color.on_secondary_container : MD.Token.color.on_surface
+                                    color: askCard.isSelected ? MD.Token.color.on_secondary_container : MD.Token.color.on_surface
                                 }
                             }
                         }
@@ -560,6 +564,7 @@ MD.BottomSheet {
                             model: root.availableLaunchOptions
 
                             delegate: Rectangle {
+                                id: optCard
                                 Layout.fillWidth: true
                                 implicitHeight: optSetRow.implicitHeight + MD.Token.spacing.small * 2
                                 radius: MD.Token.shape.corner.small
@@ -592,7 +597,7 @@ MD.BottomSheet {
                                         height: 16
                                         radius: 8
                                         border.width: 2
-                                        border.color: parent.parent.isSelected ? MD.Token.color.primary : MD.Token.color.outline
+                                        border.color: optCard.isSelected ? MD.Token.color.primary : MD.Token.color.outline
                                         color: "transparent"
                                         Layout.alignment: Qt.AlignVCenter
                                         Rectangle {
@@ -601,7 +606,7 @@ MD.BottomSheet {
                                             height: 8
                                             radius: 4
                                             color: MD.Token.color.primary
-                                            visible: parent.parent.parent.isSelected
+                                            visible: optCard.isSelected
                                         }
                                     }
 
@@ -613,8 +618,8 @@ MD.BottomSheet {
                                             Layout.fillWidth: true
                                             text: modelData?.title || qsTr("Option %1").arg(modelData?.id ?? "")
                                             typescale: MD.Token.typescale.body_medium
-                                            color: parent.parent.parent.isSelected ? MD.Token.color.on_secondary_container : MD.Token.color.on_surface
-                                            font.bold: parent.parent.parent.isSelected
+                                            color: optCard.isSelected ? MD.Token.color.on_secondary_container : MD.Token.color.on_surface
+                                            font.bold: optCard.isSelected
                                         }
 
                                         MD.Label {

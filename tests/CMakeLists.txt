@@ -106,6 +106,21 @@ arachnel_add_test(test_catalog_adult
 )
 target_link_libraries(test_catalog_adult PRIVATE Qt6::Concurrent)
 
+arachnel_add_test(test_catalog_filter_service
+    ${_core}/catalog/catalog_model.cpp
+    ${_core}/catalog/catalog_types.cpp
+    ${_core}/catalog/catalog_genre_normalize.cpp
+    ${_core}/catalog/catalog_filter_service.cpp
+    ${_core}/catalog/catalog_search_utils.cpp
+    ${_core}/install/install_kind.cpp
+)
+target_link_libraries(test_catalog_filter_service PRIVATE Qt6::Concurrent)
+
+arachnel_add_test(test_online_fix_overlay
+    ${_core}/install/online_fix_overlay.cpp
+    ${_core}/util/file_utils.cpp
+)
+
 arachnel_add_test(test_trailer_cache_audio ${_core}/catalog/trailer_cache.cpp
     ${_core}/catalog/trailer_cache_hls.cpp ${_core}/catalog/trailer_cache_hls_finish.cpp)
 target_link_libraries(test_trailer_cache_audio PRIVATE Qt6::Network)

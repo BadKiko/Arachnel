@@ -85,4 +85,21 @@ inline QVector<GameLaunchOption> detachedCopy(const QVector<GameLaunchOption>& v
     return copy;
 }
 
+inline LaunchInfo detachedCopy(LaunchInfo value)
+{
+    value.executable = detachedCopy(value.executable);
+    value.workingDirectory = detachedCopy(value.workingDirectory);
+    value.arguments = detachedCopy(value.arguments);
+    value.argumentsPrefix = detachedCopy(value.argumentsPrefix);
+    value.wineDllOverrides = detachedCopy(value.wineDllOverrides);
+    QHash<QString, QString> env;
+    env.reserve(value.environmentExtras.size());
+    for (auto it = value.environmentExtras.constBegin(); it != value.environmentExtras.constEnd();
+         ++it) {
+        env.insert(detachedCopy(it.key()), detachedCopy(it.value()));
+    }
+    value.environmentExtras = std::move(env);
+    return value;
+}
+
 } // namespace arachnel::core
