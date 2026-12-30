@@ -16,6 +16,7 @@
 #include <QNetworkRequest>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -196,6 +197,8 @@ void PluginCatalogService::refresh()
 
     QNetworkRequest request{QUrl(catalogUrl())};
     request.setTransferTimeout(15000);
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    request.setRawHeader("Connection", "close");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -208,6 +211,10 @@ void PluginCatalogService::refresh()
             m_catalogReply = nullptr;
         setLoading(false);
         reply->deleteLater();
+        QTimer::singleShot(0, this, [this]() {
+            if (m_network && !m_catalogReply && !m_downloadReply)
+                m_network->clearConnectionCache();
+        });
 
         if (reply->error() != QNetworkReply::NoError) {
             // Superseded/aborted refresh — keep current list, don't wipe UI.
@@ -220,7 +227,8 @@ void PluginCatalogService::refresh()
             return;
         }
 
-        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        const QJsonDocument doc =
+            QJsonDocument::fromJson(reply->isOpen() ? reply->readAll() : QByteArray());
         if (!doc.isObject()) {
             setError(QCoreApplication::translate("Core", "Plugin list is invalid"));
             m_plugins.clear();

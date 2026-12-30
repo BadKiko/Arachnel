@@ -92,6 +92,15 @@ if(ARACHNEL_QML_TEST_RUNNER)
                 "-DSCALE_FACTOR=${_scale}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/qml/game1_tracking/run.cmake")
     endforeach()
+    add_test(NAME test_downloads_page
+        COMMAND ${CMAKE_COMMAND}
+            "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+            "-DSTAGE_DIR=${CMAKE_CURRENT_BINARY_DIR}/downloads_page"
+            "-DMATERIAL_QML_DIR=${CMAKE_BINARY_DIR}/qml_modules"
+            "-DMATERIAL_BINARY_DIR=${CMAKE_BINARY_DIR}"
+            "-DQML_RUNNER=${ARACHNEL_QML_TEST_RUNNER}"
+            "-DSCALE_FACTOR=1"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/downloads_page/run.cmake")
 else()
     message(WARNING "qmltestrunner not found; catalog filter GUI tests are unavailable")
 endif()
@@ -190,6 +199,14 @@ arachnel_add_test(test_storage_library_label ${_core}/library/storage_library.cp
 arachnel_add_test(test_runtime_vc_prefix ${_core}/runtime/runtime_manifest_probe.cpp)
 target_include_directories(test_runtime_vc_prefix PRIVATE ${_core}/runtime)
 set_target_properties(test_runtime_vc_prefix PROPERTIES AUTOMOC ON)
+
+arachnel_add_test(test_app_updater_request
+    ${_core}/settings/app_updater.cpp
+    ${_core}/settings/app_updater.h
+)
+set_target_properties(test_app_updater_request PROPERTIES AUTOMOC ON)
+target_compile_definitions(test_app_updater_request PRIVATE ARACHNEL_APP_UPDATER_TEST=1)
+target_link_libraries(test_app_updater_request PRIVATE Qt6::Network Qt6::Gui)
 
 qt_add_executable(test_torrent_lifecycle
     torrent_completion/test_torrent_lifecycle.cpp

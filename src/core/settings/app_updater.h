@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QNetworkRequest>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -43,6 +45,11 @@ public:
     Q_INVOKABLE void downloadAndInstall();
     Q_INVOKABLE void openReleasePage();
 
+    static QNetworkRequest buildReleaseRequest(const QUrl& url);
+#ifdef ARACHNEL_APP_UPDATER_TEST
+    void setApiUrlOverride(const QUrl& url);
+#endif
+
 signals:
     void stateChanged();
     void downloadProgressChanged();
@@ -80,6 +87,9 @@ private:
     QString m_statusText;
     QString m_lastError;
     qint64 m_downloadBytesTotal = 0;
+#ifdef ARACHNEL_APP_UPDATER_TEST
+    QUrl m_apiUrlOverride;
+#endif
 };
 
 } // namespace arachnel::core

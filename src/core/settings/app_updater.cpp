@@ -16,6 +16,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
 
@@ -164,6 +165,27 @@ void AppUpdater::setLastError(const QString& error)
     emit stateChanged();
 }
 
+QNetworkRequest AppUpdater::buildReleaseRequest(const QUrl& url)
+{
+    QNetworkRequest request(url);
+    request.setTransferTimeout(15000);
+    // Disable HTTP/2 and keep-alive so one-shot checks do not leave idle TLS sockets.
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    request.setRawHeader("Connection", "close");
+    request.setHeader(
+        QNetworkRequest::UserAgentHeader,
+        QStringLiteral("Arachnel/%1").arg(normalizeVersion(QCoreApplication::applicationVersion())));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    return request;
+}
+
+#ifdef ARACHNEL_APP_UPDATER_TEST
+void AppUpdater::setApiUrlOverride(const QUrl& url)
+{
+    m_apiUrlOverride = url;
+}
+#endif
+
 void AppUpdater::checkForUpdates(bool notifyIfUpToDate)
 {
     if (currentVersion().compare(QStringLiteral("dev"), Qt::CaseInsensitive) == 0) {
@@ -179,13 +201,13 @@ void AppUpdater::checkForUpdates(bool notifyIfUpToDate)
     setChecking(true);
     setStatusText(QCoreApplication::translate("Core", "Checking for Arachnel updates…"));
 
-    const QUrl apiUrl(QString::fromUtf8(m_includePreReleases ? kGithubReleasesList
-                                                             : kGithubLatestRelease));
-    QNetworkRequest request(apiUrl);
-    request.setTransferTimeout(15000);
-    request.setHeader(QNetworkRequest::UserAgentHeader,
-                      QStringLiteral("Arachnel/%1").arg(currentVersion()));
-    request.setRawHeader("Accept", "application/vnd.github+json");
+    QUrl apiUrl(QString::fromUtf8(m_includePreReleases ? kGithubReleasesList
+                                                       : kGithubLatestRelease));
+#ifdef ARACHNEL_APP_UPDATER_TEST
+    if (m_apiUrlOverride.isValid() && !m_apiUrlOverride.isEmpty())
+        apiUrl = m_apiUrlOverride;
+#endif
+    const QNetworkRequest request = buildReleaseRequest(apiUrl);
 
     if (m_activeReply) {
         QObject::disconnect(m_activeReply, nullptr, this, nullptr);
@@ -201,6 +223,10 @@ void AppUpdater::checkForUpdates(bool notifyIfUpToDate)
             m_activeReply = nullptr;
         reply->deleteLater();
         setChecking(false);
+        QTimer::singleShot(0, this, [this]() {
+            if (m_network && !m_checking && !m_downloading)
+                m_network->clearConnectionCache();
+        });
 
         if (reply->error() != QNetworkReply::NoError) {
             if (reply->error() == QNetworkReply::OperationCanceledError)
@@ -213,7 +239,7 @@ void AppUpdater::checkForUpdates(bool notifyIfUpToDate)
             return;
         }
 
-        const QByteArray payload = reply->readAll();
+        const QByteArray payload = reply->isOpen() ? reply->readAll() : QByteArray();
         if (m_includePreReleases)
             handleReleasesListPayload(payload, notifyIfUpToDate);
         else
@@ -435,6 +461,10 @@ void AppUpdater::startDownload(const QUrl& url)
     connect(reply, &QNetworkReply::finished, this, [this, reply, outFile, targetPath]() {
         if (m_activeReply == reply)
             m_activeReply = nullptr;
+        QTimer::singleShot(0, this, [this]() {
+            if (m_network && !m_checking && !m_downloading)
+                m_network->clearConnectionCache();
+        });
 
         if (reply->error() != QNetworkReply::NoError) {
             outFile->close();

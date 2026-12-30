@@ -14,10 +14,18 @@ Item {
 
     ListModel {
         id: groupsModel
+        objectName: "downloadGroupsModel"
+    }
+
+    function refreshGroupsNow() {
+        refreshDebounce.stop()
+        root.applyGroups(Core.jobs.downloadGroups())
     }
 
     function refreshGroups() {
-        refreshDebounce.restart()
+        // Throttle instead of debounce so continuous download progress cannot starve UI updates.
+        if (!refreshDebounce.running)
+            refreshDebounce.start()
     }
 
     function applyGroups(nextGroups) {
@@ -91,10 +99,10 @@ Item {
     Connections {
         target: Core.jobs
         function onJobsChanged() { root.refreshGroups() }
-        function onCountChanged() { root.refreshGroups() }
+        function onCountChanged() { root.refreshGroupsNow() }
     }
 
-    Component.onCompleted: refreshGroups()
+    Component.onCompleted: refreshGroupsNow()
 
     signal openGame(string gameId)
     signal openCatalog()

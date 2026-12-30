@@ -10,6 +10,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSaveFile>
+#include <QTimer>
 #include <QUrl>
 
 namespace arachnel::core {
@@ -66,6 +67,8 @@ void AdultListService::refresh()
     QNetworkRequest request{QUrl(QString::fromLatin1(kAdultListUrl))};
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Arachnel/0.1"));
     request.setTransferTimeout(20000);
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    request.setRawHeader("Connection", "close");
     if (!m_etag.isEmpty() && !m_ids.isEmpty())
         request.setRawHeader("If-None-Match", m_etag);
     m_running = true;
@@ -77,10 +80,16 @@ void AdultListService::handleReply(QNetworkReply* reply)
 {
     reply->deleteLater();
     m_running = false;
+    QTimer::singleShot(0, this, [this]() {
+        if (m_network && !m_running)
+            m_network->clearConnectionCache();
+    });
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (reply->error() != QNetworkReply::NoError || status != 200)
         return; // offline, 304 (unchanged) or no list on this server: keep what is cached
 
+    if (!reply->isOpen())
+        return;
     const QJsonObject obj = QJsonDocument::fromJson(reply->readAll()).object();
     const QJsonArray arr = obj.value(QStringLiteral("appIds")).toArray();
     if (arr.isEmpty())
