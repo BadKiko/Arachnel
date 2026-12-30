@@ -16,6 +16,12 @@
 
 namespace arachnel::core {
 
+#ifdef ARACHNEL_PLUGIN_HOST_TEST_ROOT
+// Implemented only by the isolated plugin-host test target.
+QString pluginHostTestRoot();
+#endif
+
+
 struct LoadedPlugin {
     QString rootPath;
     SourcePluginInfo info;

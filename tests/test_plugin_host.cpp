@@ -15,6 +15,11 @@ namespace arachnel {
 void logDiagnostic(const QString&) {}
 } // namespace arachnel
 
+namespace arachnel::core {
+static QString testRoot;
+QString pluginHostTestRoot() { return testRoot; }
+} // namespace arachnel::core
+
 using namespace arachnel::core;
 
 class TestPluginHost : public QObject
@@ -23,27 +28,16 @@ class TestPluginHost : public QObject
 
 public:
     QString package;
-    QString realAppData;
     QString sandbox;
 
 private slots:
     void initTestCase()
     {
-        // Nothing may touch the file system before this check passes.
-        const QString appDir = QCoreApplication::applicationDirPath();
-        const QStringList roots = PluginHost::pluginSearchRoots();
-        for (const QString& root : roots) {
-            const QString path = QDir::fromNativeSeparators(root);
-            QVERIFY2(path.startsWith(sandbox) || path.startsWith(appDir)
-                         || path.contains(QStringLiteral("qttest")),
-                     qPrintable(path));
-            QVERIFY2(realAppData.isEmpty()
-                         || !path.startsWith(realAppData + QStringLiteral("/Arachnel"),
-                                             Qt::CaseInsensitive),
-                     qPrintable(path));
-        }
-        QVERIFY(PluginHost::writablePluginsDir().contains(QStringLiteral("qttest")));
-        QDir(PluginHost::writablePluginsDir()).removeRecursively();
+        QCOMPARE(PluginHost::writablePluginsDir(), sandbox + QStringLiteral("/plugins"));
+        QCOMPARE(PluginHost::pluginSearchRoots(),
+                 (QStringList{sandbox + QStringLiteral("/plugins"),
+                              sandbox + QStringLiteral("/legacy/plugins"),
+                              sandbox + QStringLiteral("/sidecar/plugins")}));
 
         const QString bundle = sandbox + QStringLiteral("/bundle/fake");
         QVERIFY(QDir().mkpath(bundle));
@@ -59,13 +53,6 @@ private slots:
                    QStringLiteral("--format=zip"), QStringLiteral("fake")});
         QVERIFY(zip.waitForFinished());
         QCOMPARE(zip.exitCode(), 0);
-    }
-
-    void cleanupTestCase()
-    {
-        const QString dir = PluginHost::writablePluginsDir();
-        if (dir.contains(QStringLiteral("qttest")))
-            QDir(dir).removeRecursively();
     }
 
     void infoStringsOutliveTheLibrary()
@@ -136,7 +123,7 @@ private slots:
     void removalGuardChecksBeforeAndAfterUnloadHook()
     {
         const QString root = QDir::cleanPath(PluginHost::writablePluginsDir());
-        QVERIFY(root.contains(QStringLiteral("qttest")));
+        QCOMPARE(root, QDir::cleanPath(sandbox + QStringLiteral("/plugins")));
         const QString target = QDir(root).filePath(QStringLiteral("fake"));
         // uninstallPlugin searches every plugin root, not just the writable one.
         for (const QString& candidate : PluginHost::pluginSearchRoots()) {
@@ -151,6 +138,7 @@ private slots:
         int uninstallHooks = 0;
         PluginHost host;
         QVERIFY2(host.installFromArach(package), qPrintable(host.lastError()));
+        host.scan();
         ISourcePlugin* const original = host.plugin(QStringLiteral("fake"));
         QVERIFY(original);
         const QString manifestPath = QDir(target).filePath(QStringLiteral("plugin.json"));
@@ -230,18 +218,15 @@ private slots:
 
 int main(int argc, char** argv)
 {
-    QStandardPaths::setTestModeEnabled(true);
-    const QString realAppData = QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
     QTemporaryDir sandbox;
     if (!sandbox.isValid())
         return 1;
-    qputenv("APPDATA", QDir::toNativeSeparators(sandbox.path()).toLocal8Bit());
+    arachnel::core::testRoot = QDir::cleanPath(sandbox.path());
 
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("arachnel_plugin_tests"));
     TestPluginHost test;
-    test.realAppData = realAppData;
-    test.sandbox = sandbox.path();
+    test.sandbox = arachnel::core::testRoot;
     return QTest::qExec(&test, argc, argv);
 }
 
