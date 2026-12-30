@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -130,6 +131,79 @@ private slots:
             host.setBeforeUnloadHook({});
         }
         QCOMPARE(barriers, 2); // The child destructor cannot call back into its owner.
+    }
+
+    void removalGuardChecksBeforeAndAfterUnloadHook()
+    {
+        const QString root = QDir::cleanPath(PluginHost::writablePluginsDir());
+        QVERIFY(root.contains(QStringLiteral("qttest")));
+        const QString target = QDir(root).filePath(QStringLiteral("fake"));
+        // uninstallPlugin searches every plugin root, not just the writable one.
+        for (const QString& candidate : PluginHost::pluginSearchRoots()) {
+            if (QDir::cleanPath(candidate).compare(root, Qt::CaseInsensitive) != 0)
+                QVERIFY2(!QFileInfo::exists(QDir(candidate).filePath(QStringLiteral("fake"))),
+                         "A fake plugin outside the isolated writable directory would be removed");
+        }
+
+        // The callbacks must outlive host even if QVERIFY returns early.
+        bool busy = true;
+        bool becomeBusy = false;
+        int uninstallHooks = 0;
+        PluginHost host;
+        QVERIFY2(host.installFromArach(package), qPrintable(host.lastError()));
+        ISourcePlugin* const original = host.plugin(QStringLiteral("fake"));
+        QVERIFY(original);
+        const QString manifestPath = QDir(target).filePath(QStringLiteral("plugin.json"));
+        const QString libraryPath = QDir(target).filePath(QFileInfo(QStringLiteral(FAKE_PLUGIN_FILE)).fileName());
+        QFile manifest(manifestPath);
+        QFile library(libraryPath);
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        const QByteArray manifestBytes = manifest.readAll();
+        manifest.close();
+        QVERIFY(library.open(QIODevice::ReadOnly));
+        const QByteArray libraryBytes = library.readAll();
+        library.close();
+        QSignalSpy changed(&host, &PluginHost::pluginsChanged);
+        host.setRemovalBlockedCheck([&busy]() { return busy; });
+        host.setBeforeUnloadHook([&](bool uninstallWithPostCheck) {
+            if (uninstallWithPostCheck) {
+                ++uninstallHooks;
+                if (becomeBusy)
+                    busy = true;
+            }
+        });
+
+        QVERIFY(!host.uninstallPlugin(QStringLiteral("fake")));
+        QCOMPARE(uninstallHooks, 0);
+        QCOMPARE(host.plugin(QStringLiteral("fake")), original);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        QCOMPARE(manifest.readAll(), manifestBytes);
+        manifest.close();
+        QVERIFY(library.open(QIODevice::ReadOnly));
+        QCOMPARE(library.readAll(), libraryBytes);
+        library.close();
+
+        busy = false;
+        becomeBusy = true;
+        QVERIFY(!host.uninstallPlugin(QStringLiteral("fake")));
+        QCOMPARE(uninstallHooks, 1);
+        QCOMPARE(host.plugin(QStringLiteral("fake")), original);
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        QCOMPARE(manifest.readAll(), manifestBytes);
+        manifest.close();
+        QVERIFY(library.open(QIODevice::ReadOnly));
+        QCOMPARE(library.readAll(), libraryBytes);
+        library.close();
+
+        busy = false;
+        becomeBusy = false;
+        QVERIFY2(host.uninstallPlugin(QStringLiteral("fake")), qPrintable(host.lastError()));
+        QCOMPARE(uninstallHooks, 2);
+        QVERIFY(!host.plugin(QStringLiteral("fake")));
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!QFileInfo::exists(target));
     }
 
     void busyHostPostponesInsteadOfUnloading()
