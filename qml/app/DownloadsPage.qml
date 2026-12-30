@@ -10,6 +10,8 @@ Item {
 
     readonly property int pageMargin: Appearance.pageMargin
     property var expandedGroups: ({})
+    // Keep full group maps outside ListModel so nested objects/addons stay plain JS values.
+    property var groupItems: []
     readonly property bool downloadsEmpty: groupsModel.count === 0
 
     ListModel {
@@ -47,8 +49,9 @@ Item {
                     && !list.moving && !list.flicking && !list.dragging
             const y = restore ? list.contentY : 0
             groupsModel.clear()
+            root.groupItems = next
             for (let i = 0; i < next.length; ++i)
-                groupsModel.append({ group: next[i], jobId: next[i].jobId ?? "" })
+                groupsModel.append({ jobId: next[i].jobId ?? "" })
             if (!restore)
                 return
             function restoreY() {
@@ -64,11 +67,8 @@ Item {
             return
         }
 
-        // Same job rows — update in place so progress bars don't remount / re-animate.
-        for (let i = 0; i < next.length; ++i) {
-            groupsModel.setProperty(i, "group", next[i])
-            groupsModel.setProperty(i, "jobId", next[i].jobId ?? "")
-        }
+        // Same job rows - update in place so progress bars don't remount / re-animate.
+        root.groupItems = next
     }
 
     Timer {
@@ -155,6 +155,7 @@ Item {
 
         ListView {
             id: jobsList
+            objectName: "downloadJobsList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.leftMargin: pageMargin
@@ -177,11 +178,14 @@ Item {
                 id: rowRoot
                 width: jobsList.width
                 height: Math.ceil(card.implicitHeight)
-                required property var group
+                required property int index
                 required property string jobId
+                readonly property var group: (index >= 0 && index < root.groupItems.length)
+                                             ? root.groupItems[index] : ({})
 
                 DownloadJobGroupCard {
                     id: card
+                    objectName: "downloadJobGroupCard"
                     width: parent.width
                     group: rowRoot.group
                     expanded: root.isGroupExpanded(rowRoot.group.entryId ?? "")
