@@ -122,14 +122,16 @@ void CatalogAdultTest::hydraFeedReadsAdultAndGenres()
 
     filters.setHideAdult(true);
     filters.applyFilter({});
-    QTRY_COMPARE(model.count(), 1);
-    QVERIFY(model.indexOfEntry(QStringLiteral("safe-item")) >= 0);
+    QTRY_VERIFY(model.indexOfEntry(QStringLiteral("safe-item")) >= 0
+                && model.indexOfEntry(QStringLiteral("adult-item")) < 0);
+    QCOMPARE(model.count(), 1);
 
     filters.setHideAdult(false);
     filters.setGenreFilter(QStringLiteral("Action"));
     filters.applyFilter({});
-    QTRY_COMPARE(model.count(), 1);
-    QVERIFY(model.indexOfEntry(QStringLiteral("adult-item")) >= 0);
+    QTRY_VERIFY(model.indexOfEntry(QStringLiteral("adult-item")) >= 0
+                && model.indexOfEntry(QStringLiteral("safe-item")) < 0);
+    QCOMPARE(model.count(), 1);
 
     filters.setHideAdult(true);
     filters.applyFilter({});
