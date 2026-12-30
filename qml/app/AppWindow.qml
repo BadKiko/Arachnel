@@ -28,6 +28,14 @@ MD.ApplicationWindow {
 
     property int windowClass: MD.Token.window_class.select_type(width)
     MD.MProp.size.windowClass: windowClass
+    property bool wasMaximized: false
+
+    onVisibilityChanged: function (v) {
+        if (v === Window.Maximized)
+            root.wasMaximized = true
+        else if (v === Window.Windowed)
+            root.wasMaximized = false
+    }
 
     Timer {
         id: windowClassTimer
@@ -121,10 +129,12 @@ MD.ApplicationWindow {
     }
 
     function raiseMainWindow() {
-        if (root.visibility === Window.Minimized || root.visibility === Window.Hidden)
-            root.showNormal()
-        else
-            root.show()
+        if (root.visibility === Window.Minimized || root.visibility === Window.Hidden) {
+            if (root.wasMaximized)
+                root.showMaximized()
+            else
+                root.showNormal()
+        }
         root.raise()
         root.requestActivate()
         // Windows often blocks Qt raise when focus came from a second instance;

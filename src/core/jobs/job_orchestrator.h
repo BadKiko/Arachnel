@@ -31,11 +31,11 @@ public:
     void restoreJobs();
     void flushPersistence();
     QString startCatalogDownload(const CatalogEntry& entry, JobKind kind,
-                                 const QString& libraryId = {});
+                                 const QString& libraryId = {}, bool* reusedExisting = nullptr);
     QString startAddonDownload(const CatalogEntry& parent, const CatalogComponent& addon);
     /** Create a job slot for plugin-owned downloads (no torrent/HTTP session). */
     QString startPluginOwnedDownload(const CatalogEntry& entry, JobKind kind,
-                                     const QString& libraryId = {});
+                                     const QString& libraryId = {}, bool* reusedExisting = nullptr);
     void reportPluginProgress(const QString& jobId, const OwnedDownloadProgress& progress);
     void completePluginDownload(const QString& jobId, const QString& installPath);
     void failPluginDownload(const QString& jobId, const QString& error);
@@ -74,6 +74,8 @@ private:
     JobEntry jobFromModelRow(int row) const;
     void updateJobInModel(const JobEntry& job);
     QString findActiveJobId(const QString& entryId, const QString& parentEntryId) const;
+    QString findReusableJobId(const QString& entryId, const QString& parentEntryId,
+                              JobKind kind) const;
     QString findExistingJobId(const QString& entryId, const QString& parentEntryId) const;
 
     QString formatBytes(qint64 bytes) const;

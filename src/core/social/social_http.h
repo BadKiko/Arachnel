@@ -25,8 +25,18 @@ inline QString describeRelayError(QNetworkReply* reply)
         return QCoreApplication::translate("Core", "Can't reach the relay");
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QString detail =
-        QJsonDocument::fromJson(reply->readAll()).object().value(QStringLiteral("detail")).toString();
+    const QNetworkReply::NetworkError err = reply->error();
+    const bool unreadable = !reply->isOpen()
+        || err == QNetworkReply::TimeoutError
+        || err == QNetworkReply::OperationCanceledError
+        || err == QNetworkReply::SslHandshakeFailedError
+        || err == QNetworkReply::ConnectionRefusedError
+        || err == QNetworkReply::RemoteHostClosedError
+        || err == QNetworkReply::HostNotFoundError
+        || err == QNetworkReply::TemporaryNetworkFailureError;
+    const QString detail = unreadable
+        ? QString()
+        : QJsonDocument::fromJson(reply->readAll()).object().value(QStringLiteral("detail")).toString();
     if (detail == QLatin1String("invalid or expired code") || status == 400)
         return QCoreApplication::translate("Core", "Invalid or expired code");
     if (status == 429)

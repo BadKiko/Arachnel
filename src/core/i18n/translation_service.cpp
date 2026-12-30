@@ -2,10 +2,15 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QGuiApplication>
+#include <QList>
 #include <QLocale>
-#include <QVariantMap>
+#include <QPointer>
 #include <QQmlApplicationEngine>
+#include <QTimer>
 #include <QTranslator>
+#include <QVariantMap>
+#include <QWindow>
 
 namespace arachnel::core {
 
@@ -41,8 +46,27 @@ void TranslationService::applyLanguage(const QString& languageCode)
 
     m_currentLanguage = effective;
 
+    QList<QPointer<QWindow>> maximizedWindows;
+    for (QWindow* window : QGuiApplication::topLevelWindows()) {
+        if (window && window->isVisible()
+            && window->windowStates().testFlag(Qt::WindowMaximized)) {
+            maximizedWindows.append(window);
+        }
+    }
+
     if (m_engine)
         m_engine->retranslate();
+
+    if (!maximizedWindows.isEmpty()) {
+        QTimer::singleShot(0, this, [maximizedWindows]() {
+            for (const QPointer<QWindow>& window : maximizedWindows) {
+                if (window && window->isVisible()
+                    && !window->windowStates().testFlag(Qt::WindowMaximized)) {
+                    window->showMaximized();
+                }
+            }
+        });
+    }
 }
 
 QVariantList TranslationService::availableLanguages() const

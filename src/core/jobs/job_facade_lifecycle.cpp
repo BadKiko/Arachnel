@@ -502,7 +502,7 @@ void CoreController::cancelJob(const QString& jobId)
 
     QVector<QString> staleJobIds;
     for (const JobEntry& stored : m_jobStore.jobs()) {
-        if (stored.entryId != entryId || !stored.parentEntryId.isEmpty())
+        if (stored.id == jobId || stored.entryId != entryId || !stored.parentEntryId.isEmpty())
             continue;
         if (stored.status == QStringLiteral("cancelled")
             || stored.status == QStringLiteral("failed"))

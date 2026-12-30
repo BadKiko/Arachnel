@@ -129,6 +129,7 @@ private:
     quint64 m_sortEpoch = 0;  ///< bumped whenever m_sortedByMode is invalidated
     std::shared_ptr<const FilterSoA> m_soa;
     QHash<int, std::shared_ptr<const QVector<int>>> m_sortedByMode;
+    QVector<int> m_sortedModeOrder;
     QString m_activeQuery;
     qint64 m_filterCutoffDay = 0;
     QStringList m_availableGenres;

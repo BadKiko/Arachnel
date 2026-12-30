@@ -137,6 +137,27 @@ ColumnLayout {
             readonly property bool imageLoading: !mediaTile.isSkeleton
                                                && mediaTile.imageSource.length > 0
                                                && !mediaTile.imageReady
+            readonly property bool wantShimmer: mediaTile.isSkeleton || mediaTile.imageLoading
+            property bool shimmerCapped: false
+
+            Timer {
+                id: shimmerCapTimer
+                interval: 2500
+                onTriggered: mediaTile.shimmerCapped = true
+            }
+            onWantShimmerChanged: {
+                if (mediaTile.wantShimmer) {
+                    mediaTile.shimmerCapped = false
+                    shimmerCapTimer.restart()
+                } else {
+                    shimmerCapTimer.stop()
+                    mediaTile.shimmerCapped = false
+                }
+            }
+            Component.onCompleted: {
+                if (mediaTile.wantShimmer)
+                    shimmerCapTimer.restart()
+            }
 
             // Skeleton / placeholder while metadata or image loads
             Item {
@@ -185,7 +206,8 @@ ColumnLayout {
                             }
 
                             SequentialAnimation on x {
-                                running: shimmerClip.visible
+                                running: shimmerClip.visible && !AppMotion.reduceMotion
+                                         && !mediaTile.shimmerCapped
                                 loops: Animation.Infinite
                                 NumberAnimation {
                                     from: -shimmerBand.width

@@ -228,6 +228,7 @@ void applyOptionalGitHubToken(QNetworkRequest* request)
 QNetworkRequest geApiRequest()
 {
     QNetworkRequest request{geLatestApiUrl()};
+    request.setTransferTimeout(15000);
     applyArachnelUserAgent(&request);
     applyOptionalGitHubToken(&request);
     return request;
@@ -236,6 +237,7 @@ QNetworkRequest geApiRequest()
 QNetworkRequest geLatestPageRequest()
 {
     QNetworkRequest request{geLatestPageUrl()};
+    request.setTransferTimeout(15000);
     applyArachnelUserAgent(&request);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QVariant::fromValue(QNetworkRequest::ManualRedirectPolicy));
@@ -261,7 +263,8 @@ HttpGetResult httpResultFromReply(QNetworkReply* reply)
 {
     HttpGetResult result;
     result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    result.body = reply->readAll();
+    if (reply->error() == QNetworkReply::NoError && reply->isOpen())
+        result.body = reply->readAll();
     result.rateRemaining = reply->rawHeader("X-RateLimit-Remaining");
     result.url = reply->url();
     result.redirectTarget = redirectTargetFromReply(reply);

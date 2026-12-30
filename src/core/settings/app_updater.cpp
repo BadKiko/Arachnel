@@ -182,6 +182,7 @@ void AppUpdater::checkForUpdates(bool notifyIfUpToDate)
     const QUrl apiUrl(QString::fromUtf8(m_includePreReleases ? kGithubReleasesList
                                                              : kGithubLatestRelease));
     QNetworkRequest request(apiUrl);
+    request.setTransferTimeout(15000);
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("Arachnel/%1").arg(currentVersion()));
     request.setRawHeader("Accept", "application/vnd.github+json");
@@ -435,12 +436,10 @@ void AppUpdater::startDownload(const QUrl& url)
         if (m_activeReply == reply)
             m_activeReply = nullptr;
 
-        outFile->write(reply->readAll());
-        outFile->close();
-        outFile->deleteLater();
-        reply->deleteLater();
-
         if (reply->error() != QNetworkReply::NoError) {
+            outFile->close();
+            outFile->deleteLater();
+            reply->deleteLater();
             QFile::remove(targetPath);
             setDownloading(false);
             if (reply->error() == QNetworkReply::OperationCanceledError)
@@ -452,6 +451,12 @@ void AppUpdater::startDownload(const QUrl& url)
             emit updateFailed(error);
             return;
         }
+
+        if (reply->isOpen())
+            outFile->write(reply->readAll());
+        outFile->close();
+        outFile->deleteLater();
+        reply->deleteLater();
 
         if (QFileInfo(targetPath).size() <= 0) {
             QFile::remove(targetPath);

@@ -59,6 +59,7 @@ Flickable {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 8
                         visible: Core.appUpdater.downloading
+                        running: visible && Core.appUpdater.downloading
                         indeterminate: false
                         wavy: true
                         from: 0

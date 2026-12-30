@@ -87,7 +87,7 @@ QString StorageLibraryModel::addLibrary(const QString& path, const QString& labe
     StorageLibrary library;
     library.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     library.path = normalized;
-    library.label = label.trimmed().isEmpty() ? autoStorageLibraryLabel(normalized) : label.trimmed();
+    library.label = uniqueStorageLibraryLabel(m_libraries, normalized, label);
     library.isDefault = m_libraries.isEmpty();
 
     const int row = m_libraries.size();
@@ -166,7 +166,7 @@ bool StorageLibraryModel::updateLibraryPath(const QString& id, const QString& pa
             continue;
         m_libraries[i].path = normalized;
         if (m_libraries[i].label.isEmpty())
-            m_libraries[i].label = autoStorageLibraryLabel(normalized);
+            m_libraries[i].label = uniqueStorageLibraryLabel(m_libraries, normalized, {}, id);
         const QModelIndex idx = index(i);
         emit dataChanged(idx, idx, {PathRole, LabelRole});
         syncLegacyRoots();

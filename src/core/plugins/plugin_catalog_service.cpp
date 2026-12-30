@@ -195,6 +195,7 @@ void PluginCatalogService::refresh()
     setLoading(true);
 
     QNetworkRequest request{QUrl(catalogUrl())};
+    request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -428,15 +429,8 @@ void PluginCatalogService::downloadAndInstall(const QVariantMap& entry)
                     reply->deleteLater();
                 });
 
-                // Flush any remaining buffered bytes.
-                const QByteArray rest = reply->readAll();
-                if (!rest.isEmpty()) {
-                    hasher->addData(rest);
-                    outFile->write(rest);
-                }
-                outFile->close();
-
                 if (reply->error() != QNetworkReply::NoError) {
+                    outFile->close();
                     QFile::remove(path);
                     if (reply->error() == QNetworkReply::OperationCanceledError) {
                         finishInstallAttempt(pluginId, false,
@@ -450,6 +444,16 @@ void PluginCatalogService::downloadAndInstall(const QVariantMap& entry)
                     finishInstallAttempt(pluginId, false, err);
                     return;
                 }
+
+                // Flush any remaining buffered bytes.
+                if (reply->isOpen()) {
+                    const QByteArray rest = reply->readAll();
+                    if (!rest.isEmpty()) {
+                        hasher->addData(rest);
+                        outFile->write(rest);
+                    }
+                }
+                outFile->close();
 
                 if (outFile->size() <= 0) {
                     QFile::remove(path);

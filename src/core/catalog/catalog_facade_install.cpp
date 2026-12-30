@@ -187,7 +187,11 @@ void CoreController::installResolvedCatalogEntry(const CatalogEntry& entryIn,
         const bool isUpdate =
             installMode.compare(QStringLiteral("update"), Qt::CaseInsensitive) == 0;
         const JobKind kind = isUpdate ? JobKind::Update : JobKind::Download;
-        const QString jobId = m_jobOrchestrator->startPluginOwnedDownload(entry, kind, libId);
+        bool reused = false;
+        const QString jobId =
+            m_jobOrchestrator->startPluginOwnedDownload(entry, kind, libId, &reused);
+        if (reused)
+            return;
         if (jobId.isEmpty()) {
             showNotice(isUpdate
                            ? QCoreApplication::translate("Core", "Could not start update for %1")
@@ -273,7 +277,11 @@ void CoreController::installResolvedCatalogEntry(const CatalogEntry& entryIn,
         return;
     }
 
-    const QString jobId = m_jobOrchestrator->startCatalogDownload(entry, JobKind::Download, libId);
+    bool reused = false;
+    const QString jobId =
+        m_jobOrchestrator->startCatalogDownload(entry, JobKind::Download, libId, &reused);
+    if (reused)
+        return;
     if (jobId.isEmpty()) {
         showNotice(QCoreApplication::translate("Core", "Could not start download for %1").arg(entry.title));
         return;

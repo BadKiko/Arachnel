@@ -73,51 +73,6 @@ CatalogComponent parseComponent(const QJsonObject& obj, const QString& sourceId,
     return component;
 }
 
-CatalogEntry parseDownloadObject(const QJsonObject& obj, const QString& sourceId)
-{
-    CatalogEntry entry;
-    const QString title = obj.value(QStringLiteral("title")).toString();
-    entry.title = title;
-    entry.id = obj.value(QStringLiteral("id")).toString();
-    if (entry.id.isEmpty())
-        entry.id = slugifyCatalogId(title, sourceId);
-    entry.sourceId = sourceId;
-    entry.sourcePageUrl = obj.value(QStringLiteral("articleUrl")).toString().trimmed();
-    entry.sizeLabel = obj.value(QStringLiteral("fileSize")).toString();
-    entry.uploadDate = obj.value(QStringLiteral("uploadDate")).toString();
-    entry.version = entry.uploadDate.left(10);
-    entry.itemKind = itemKindFromString(obj.value(QStringLiteral("kind")).toString());
-    entry.parentEntryId = obj.value(QStringLiteral("parentTitle")).toString();
-    entry.metadataPending = false;
-    {
-        const QString feedCover = obj.value(QStringLiteral("coverUrl")).toString().trimmed();
-        if (feedCover.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
-            || feedCover.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)) {
-            entry.remoteCoverUrl = feedCover;
-        } else if (feedCover.startsWith(QStringLiteral("file:"))) {
-            entry.coverUrl = feedCover;
-        }
-    }
-
-    const int rawInstallKind = obj.value(QStringLiteral("installKind")).toInt(-1);
-    if (rawInstallKind >= static_cast<int>(InstallKind::PortableArchive)
-        && rawInstallKind <= static_cast<int>(InstallKind::FixDownload)) {
-        entry.installKind = static_cast<InstallKind>(rawInstallKind);
-    }
-
-    const QJsonArray uris = obj.value(QStringLiteral("uris")).toArray();
-    for (const QJsonValue& uri : uris)
-        entry.magnetUris.append(uri.toString());
-
-    const QJsonArray addons = obj.value(QStringLiteral("addons")).toArray();
-    entry.addons.reserve(addons.size());
-    for (const QJsonValue& addonValue : addons) {
-        entry.addons.append(parseComponent(addonValue.toObject(), sourceId, entry.id));
-    }
-
-    return entry;
-}
-
 QString joinJsonStringList(const QJsonValue& value)
 {
     if (value.isArray()) {
@@ -152,6 +107,53 @@ QString genresFromCatalogObject(const QJsonObject& obj)
     if (!categories.isEmpty())
         parts.append(categories);
     return parts.join(QStringLiteral(", "));
+}
+
+CatalogEntry parseDownloadObject(const QJsonObject& obj, const QString& sourceId)
+{
+    CatalogEntry entry;
+    const QString title = obj.value(QStringLiteral("title")).toString();
+    entry.title = title;
+    entry.id = obj.value(QStringLiteral("id")).toString();
+    if (entry.id.isEmpty())
+        entry.id = slugifyCatalogId(title, sourceId);
+    entry.sourceId = sourceId;
+    entry.sourcePageUrl = obj.value(QStringLiteral("articleUrl")).toString().trimmed();
+    entry.sizeLabel = obj.value(QStringLiteral("fileSize")).toString();
+    entry.uploadDate = obj.value(QStringLiteral("uploadDate")).toString();
+    entry.version = entry.uploadDate.left(10);
+    entry.itemKind = itemKindFromString(obj.value(QStringLiteral("kind")).toString());
+    entry.parentEntryId = obj.value(QStringLiteral("parentTitle")).toString();
+    entry.genres = genresFromCatalogObject(obj);
+    entry.adult = obj.value(QStringLiteral("adult")).toBool(false);
+    entry.metadataPending = false;
+    {
+        const QString feedCover = obj.value(QStringLiteral("coverUrl")).toString().trimmed();
+        if (feedCover.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
+            || feedCover.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)) {
+            entry.remoteCoverUrl = feedCover;
+        } else if (feedCover.startsWith(QStringLiteral("file:"))) {
+            entry.coverUrl = feedCover;
+        }
+    }
+
+    const int rawInstallKind = obj.value(QStringLiteral("installKind")).toInt(-1);
+    if (rawInstallKind >= static_cast<int>(InstallKind::PortableArchive)
+        && rawInstallKind <= static_cast<int>(InstallKind::FixDownload)) {
+        entry.installKind = static_cast<InstallKind>(rawInstallKind);
+    }
+
+    const QJsonArray uris = obj.value(QStringLiteral("uris")).toArray();
+    for (const QJsonValue& uri : uris)
+        entry.magnetUris.append(uri.toString());
+
+    const QJsonArray addons = obj.value(QStringLiteral("addons")).toArray();
+    entry.addons.reserve(addons.size());
+    for (const QJsonValue& addonValue : addons) {
+        entry.addons.append(parseComponent(addonValue.toObject(), sourceId, entry.id));
+    }
+
+    return entry;
 }
 
 /** Arachnel Ryuu / steamidra relay catalog entry (not Hydra downloads[]). */

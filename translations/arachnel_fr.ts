@@ -620,6 +620,10 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Connection closed</source>
+        <translation>Connexion fermée</translation>
+    </message>
+    <message>
         <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
         <translation>Le délai de suppression du plugin a expiré car une opération est toujours en cours. Réessayez une fois celle-ci terminée.</translation>
     </message>
@@ -2662,6 +2666,18 @@
 </context>
 <context>
     <name>DiscoverFeed</name>
+    <message>
+        <source>Nothing to discover yet</source>
+        <translation>Rien à découvrir pour le moment</translation>
+    </message>
+    <message>
+        <source>Open the full catalog to browse all available games.</source>
+        <translation>Ouvrez le catalogue complet pour parcourir tous les jeux disponibles.</translation>
+    </message>
+    <message>
+        <source>Open catalog</source>
+        <translation>Ouvrir le catalogue</translation>
+    </message>
     <message>
         <location filename="../qml/components/DiscoverFeed.qml" line="+22"/>
         <source>For you</source>

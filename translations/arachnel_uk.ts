@@ -622,6 +622,10 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Connection closed</source>
+        <translation>З&apos;єднання закрито</translation>
+    </message>
+    <message>
         <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
         <translation>Час очікування видалення плагіна минув: робота плагіна ще триває. Повторіть після її завершення.</translation>
     </message>
@@ -4302,6 +4306,21 @@ Many multiplayer titles need an **Online Fix** (Steam API shim). The Steam plugi
         <location line="-26"/>
         <source>Open catalog</source>
         <translation>Відкритий каталог</translation>
+    </message>
+</context>
+<context>
+    <name>DiscoverFeed</name>
+    <message>
+        <source>Nothing to discover yet</source>
+        <translation>Поки що нічого показати</translation>
+    </message>
+    <message>
+        <source>Open the full catalog to browse all available games.</source>
+        <translation>Відкрийте повний каталог, щоб переглянути всі доступні ігри.</translation>
+    </message>
+    <message>
+        <source>Open catalog</source>
+        <translation>Відкрити каталог</translation>
     </message>
 </context>
 </TS>

@@ -294,12 +294,26 @@ FocusScope {
             spacing: MD.Token.spacing.large
 
             // ---------- The feed ----------
-            ListView {
-                id: view
-                objectName: "discoverFeedView"
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
+
+                EmptyState {
+                    shown: feedModel.count === 0
+                           && !Boolean(Core.catalogLoading)
+                           && !Boolean(Core.catalogDiscovery && Core.catalogDiscovery.loading)
+                    title: qsTr("Nothing to discover yet")
+                    message: qsTr("Open the full catalog to browse all available games.")
+                    actionText: qsTr("Open catalog")
+                    onActionTriggered: if (root.page && root.page.openFullCatalog) root.page.openFullCatalog("")
+                }
+
+                ListView {
+                    id: view
+                    objectName: "discoverFeedView"
+                    anchors.fill: parent
+                    visible: feedModel.count > 0
+                    clip: true
                 model: feedModel
                 orientation: ListView.Vertical
                 interactive: false
@@ -659,6 +673,7 @@ FocusScope {
                     }
                 }
             }
+            }
 
             // ---------- Up next ----------
             ColumnLayout {
@@ -666,7 +681,7 @@ FocusScope {
                 Layout.maximumWidth: 260
                 Layout.fillWidth: false
                 Layout.fillHeight: true
-                visible: root.width > 1100
+                visible: root.width > 1100 && feedModel.count > 1
                 spacing: MD.Token.spacing.small
 
                 RowLayout {

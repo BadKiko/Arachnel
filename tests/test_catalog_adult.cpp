@@ -1,5 +1,6 @@
 #include "catalog_filter_service.h"
 #include "catalog_discover_policy.h"
+#include "catalog_parser.h"
 
 #include <QtTest>
 
@@ -15,6 +16,7 @@ class CatalogAdultTest : public QObject
 private slots:
     void filtersSyntheticTitles();
     void discoverEligibilityAndRandomSelection();
+    void hydraFeedReadsAdultAndGenres();
 };
 
 void CatalogAdultTest::filtersSyntheticTitles()
@@ -76,6 +78,62 @@ void CatalogAdultTest::discoverEligibilityAndRandomSelection()
         QCOMPARE(randomDiscoverEntryIds({adult}, 1, {}, true), QStringList{"adult"});
         QVERIFY(randomDiscoverEntryIds({adult}, 1, {"adult"}, true).isEmpty());
     }
+}
+
+void CatalogAdultTest::hydraFeedReadsAdultAndGenres()
+{
+    const QByteArray payload = R"({
+        "name": "Test Hydra Feed",
+        "downloads": [
+            {
+                "id": "adult-item",
+                "title": "Night Shift",
+                "adult": true,
+                "genres": ["Action"],
+                "tags": ["Indie"],
+                "categories": ["Co-op"],
+                "uris": ["magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"]
+            },
+            {
+                "id": "safe-item",
+                "title": "Day Shift",
+                "genres": ["Strategy"],
+                "uris": ["magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98"]
+            }
+        ]
+    })";
+    QVector<CatalogEntry> entries = parseCatalogFeed(payload, QStringLiteral("hydra-test"));
+    QCOMPARE(entries.size(), 2);
+    QVERIFY(entries.at(0).adult);
+    QVERIFY(!entries.at(1).adult);
+    QVERIFY(entries.at(0).genres.contains(QStringLiteral("Action")));
+    QVERIFY(entries.at(0).genres.contains(QStringLiteral("Indie")));
+    QVERIFY(entries.at(0).genres.contains(QStringLiteral("Co-op")));
+    for (CatalogEntry& entry : entries)
+        prepareCatalogEntry(entry);
+    QVERIFY(entries.at(0).genreBits != 0);
+    QVERIFY(entries.at(1).genreBits != 0);
+
+    CatalogModel model;
+    CatalogFilterService filters(&model);
+    filters.setCache(&entries);
+    filters.applyFilter({});
+    QTRY_COMPARE(model.count(), 2);
+
+    filters.setHideAdult(true);
+    filters.applyFilter({});
+    QTRY_COMPARE(model.count(), 1);
+    QVERIFY(model.indexOfEntry(QStringLiteral("safe-item")) >= 0);
+
+    filters.setHideAdult(false);
+    filters.setGenreFilter(QStringLiteral("Action"));
+    filters.applyFilter({});
+    QTRY_COMPARE(model.count(), 1);
+    QVERIFY(model.indexOfEntry(QStringLiteral("adult-item")) >= 0);
+
+    filters.setHideAdult(true);
+    filters.applyFilter({});
+    QTRY_COMPARE(model.count(), 0);
 }
 
 QTEST_GUILESS_MAIN(CatalogAdultTest)

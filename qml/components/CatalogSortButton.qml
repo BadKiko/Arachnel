@@ -185,7 +185,10 @@ Item {
                     TapHandler {
                         id: rowTap
                         // Switching key keeps the chosen direction.
-                        onTapped: root.choose(row.modelData.modes[root.dirIndex])
+                        onTapped: {
+                            root.choose(row.modelData.modes[root.dirIndex])
+                            popup.close()
+                        }
                     }
                 }
             }

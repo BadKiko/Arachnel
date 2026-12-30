@@ -53,7 +53,7 @@ Item {
                 }
 
                 SequentialAnimation on x {
-                    running: root.running && root.visible
+                    running: root.running && root.visible && !AppMotion.reduceMotion
                     loops: Animation.Infinite
                     NumberAnimation {
                         from: -shimmerBand.width

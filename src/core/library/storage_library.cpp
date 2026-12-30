@@ -65,6 +65,40 @@ QString autoStorageLibraryLabel(const QString& path)
     return folder.isEmpty() ? normalized : folder;
 }
 
+QString uniqueStorageLibraryLabel(const QVector<StorageLibrary>& existing, const QString& path,
+                                  const QString& preferredLabel, const QString& ignoreId)
+{
+    const QString normalized = normalizedStoragePath(path);
+    const QString trimmedPreferred = preferredLabel.trimmed();
+    const QString base = trimmedPreferred.isEmpty() ? autoStorageLibraryLabel(normalized)
+                                                    : trimmedPreferred;
+    const auto inUse = [&existing, &ignoreId](const QString& candidate) {
+        for (const auto& lib : existing) {
+            if (!ignoreId.isEmpty() && lib.id == ignoreId)
+                continue;
+            if (lib.label.compare(candidate, Qt::CaseInsensitive) == 0)
+                return true;
+        }
+        return false;
+    };
+    if (!inUse(base))
+        return base;
+
+    const QString folder = QFileInfo(normalized).fileName();
+    const QString candidate =
+        (!folder.isEmpty() && folder.compare(base, Qt::CaseInsensitive) != 0)
+            ? QStringLiteral("%1 - %2").arg(base, folder)
+            : base;
+    if (!inUse(candidate))
+        return candidate;
+
+    for (int n = 2;; ++n) {
+        const QString numbered = QStringLiteral("%1 (%2)").arg(candidate).arg(n);
+        if (!inUse(numbered))
+            return numbered;
+    }
+}
+
 QString gamesDirForLibrary(const StorageLibrary& library, const QString& gameId)
 {
     QString dir = normalizedStoragePath(library.path);

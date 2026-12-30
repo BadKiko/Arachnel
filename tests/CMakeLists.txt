@@ -97,6 +97,7 @@ else()
 endif()
 
 arachnel_add_test(test_catalog_adult
+    ${_core}/catalog/catalog_parser.cpp
     ${_core}/catalog/catalog_model.cpp
     ${_core}/catalog/catalog_types.cpp
     ${_core}/catalog/catalog_genre_normalize.cpp
@@ -183,6 +184,8 @@ arachnel_add_test(test_proton_wined3d
 )
 
 arachnel_add_test(test_proton_requirement)
+
+arachnel_add_test(test_storage_library_label ${_core}/library/storage_library.cpp)
 
 arachnel_add_test(test_runtime_vc_prefix ${_core}/runtime/runtime_manifest_probe.cpp)
 target_include_directories(test_runtime_vc_prefix PRIVATE ${_core}/runtime)

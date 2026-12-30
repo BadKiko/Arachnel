@@ -233,6 +233,7 @@ void CatalogFilterService::rebuildFilterTable()
     m_soa = std::move(built);
     m_builtEpoch = m_tableEpoch;
     m_sortedByMode.clear();
+    m_sortedModeOrder.clear();
     ++m_sortEpoch;
     refreshAvailableGenres();
 }
@@ -241,7 +242,10 @@ void CatalogFilterService::invalidateTable()
 {
     ++m_tableEpoch;
     m_sortedByMode.clear();
+    m_sortedModeOrder.clear();
     ++m_sortEpoch;
+    if (!m_cache || m_cache->isEmpty())
+        m_soa = std::make_shared<const FilterSoA>();
 }
 
 void CatalogFilterService::rebuildPresentGenresOnly()
@@ -340,6 +344,7 @@ void CatalogFilterService::syncFilterRow(int cacheIndex)
     next->presentGenreBits |= bits;
     m_soa = std::move(next);
     m_sortedByMode.clear();
+    m_sortedModeOrder.clear();
     ++m_sortEpoch;
     if (m_soa->presentGenreBits != before)
         refreshAvailableGenres();
@@ -424,8 +429,13 @@ void CatalogFilterService::applyFilter(const QString& query)
         || snap.hideAdult;
 
     std::shared_ptr<const QVector<int>> preSorted;
-    if (snap.query.isEmpty && !needRebuild)
+    if (snap.query.isEmpty && !needRebuild) {
         preSorted = m_sortedByMode.value(snap.sortMode);
+        if (preSorted) {
+            m_sortedModeOrder.removeAll(snap.sortMode);
+            m_sortedModeOrder.append(snap.sortMode);
+        }
+    }
 
     QVector<CatalogEntry>* cachePtr = m_cache;
     QReadWriteLock* lock = m_cacheLock;
@@ -695,13 +705,19 @@ void CatalogFilterService::applyFilter(const QString& query)
                         self->m_soa = std::move(rebuilt);
                         self->m_builtEpoch = tableEpoch;
                         self->m_sortedByMode.clear();
+                        self->m_sortedModeOrder.clear();
                         ++self->m_sortEpoch;
                         self->refreshAvailableGenres();
                     }
                     if (newPreSorted && tableEpoch == self->m_tableEpoch
                         && sortValid
                         && (!self->m_cache || cacheSize == self->m_cache->size())) {
+                        constexpr int kMaxCachedSortModes = 2;
+                        self->m_sortedModeOrder.removeAll(sortModeKey);
+                        while (self->m_sortedModeOrder.size() >= kMaxCachedSortModes)
+                            self->m_sortedByMode.remove(self->m_sortedModeOrder.takeFirst());
                         self->m_sortedByMode.insert(sortModeKey, std::move(newPreSorted));
+                        self->m_sortedModeOrder.append(sortModeKey);
                     }
                     self->applyFilterResult(generation, std::move(indices), ms, cacheSize, queryStr);
                 });

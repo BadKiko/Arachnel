@@ -144,6 +144,35 @@ QString JobOrchestrator::findActiveJobId(const QString& entryId,
     return {};
 }
 
+QString JobOrchestrator::findReusableJobId(const QString& entryId, const QString& parentEntryId,
+                                           JobKind kind) const
+{
+    const QString active = findActiveJobId(entryId, parentEntryId);
+    if (!active.isEmpty())
+        return active;
+
+    // Absorb fast double-clicks on entries whose previous transfer just completed.
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    for (int i = 0; i < m_jobs->rowCount(); ++i) {
+        const QModelIndex idx = m_jobs->index(i, 0);
+        if (m_jobs->data(idx, JobModel::EntryIdRole).toString() != entryId
+            || m_jobs->data(idx, JobModel::ParentEntryIdRole).toString() != parentEntryId
+            || m_jobs->data(idx, JobModel::KindRole).toInt() != static_cast<int>(kind)
+            || m_jobs->data(idx, JobModel::StatusRole).toString() != QStringLiteral("completed"))
+            continue;
+
+        const QDateTime completed =
+            QDateTime::fromString(m_jobs->data(idx, JobModel::CompletedAtRole).toString(),
+                                  Qt::ISODate).toUTC();
+        if (completed.isValid()) {
+            const qint64 ageMs = completed.msecsTo(now);
+            if (ageMs >= 0 && ageMs < 5000)
+                return m_jobs->data(idx, JobModel::JobIdRole).toString();
+        }
+    }
+    return {};
+}
+
 QString JobOrchestrator::findExistingJobId(const QString& entryId,
                                             const QString& parentEntryId) const
 {
@@ -297,15 +326,21 @@ void JobOrchestrator::updateJobInModel(const JobEntry& job)
 }
 
 QString JobOrchestrator::startCatalogDownload(const CatalogEntry& entry, JobKind kind,
-                                              const QString& libraryId)
+                                              const QString& libraryId, bool* reusedExisting)
 {
+    if (reusedExisting)
+        *reusedExisting = false;
+
     const QString uri = pickMagnet(entry.magnetUris);
     if (uri.isEmpty())
         return {};
 
-    const QString existing = findActiveJobId(entry.id, {});
-    if (!existing.isEmpty())
+    const QString existing = findReusableJobId(entry.id, {}, kind);
+    if (!existing.isEmpty()) {
+        if (reusedExisting)
+            *reusedExisting = true;
         return existing;
+    }
 
     const QString prefix =
         kind == JobKind::Update ? QStringLiteral("update") : QStringLiteral("install");
@@ -322,11 +357,18 @@ QString JobOrchestrator::startCatalogDownload(const CatalogEntry& entry, JobKind
 }
 
 QString JobOrchestrator::startPluginOwnedDownload(const CatalogEntry& entry, JobKind kind,
-                                                    const QString& libraryId)
+                                                    const QString& libraryId,
+                                                    bool* reusedExisting)
 {
-    const QString existing = findActiveJobId(entry.id, {});
-    if (!existing.isEmpty())
+    if (reusedExisting)
+        *reusedExisting = false;
+
+    const QString existing = findReusableJobId(entry.id, {}, kind);
+    if (!existing.isEmpty()) {
+        if (reusedExisting)
+            *reusedExisting = true;
         return existing;
+    }
 
     const QString prefix =
         kind == JobKind::Update ? QStringLiteral("update") : QStringLiteral("install");

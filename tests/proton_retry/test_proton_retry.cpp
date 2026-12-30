@@ -236,6 +236,24 @@ private slots:
         f.orchestrator.retryJob(id);
         QTRY_COMPARE_WITH_TIMEOUT(server.requests, 3, 5000);
     }
+    void doubleClickAfterFastHttpCompletionReusesJob() {
+        QTemporaryDir tmp; QVERIFY(tmp.isValid());
+        Loopback server; QVERIFY(server.listen(QHostAddress::LocalHost));
+        auto entry = makeEntry(server);
+        SettingsStore settings; settings.root = tmp.path();
+        JobStore store; JobModel jobs; TorrentSession torrent; HttpDownloadSession http;
+        JobOrchestrator orchestrator(&settings, &store, &torrent, &http, &jobs);
+        const QString firstId = orchestrator.startCatalogDownload(entry, JobKind::Download);
+        QVERIFY(!firstId.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(store.jobById(firstId) && store.jobById(firstId)->status == "completed", 5000);
+        bool reused = false;
+        const QString secondId =
+            orchestrator.startCatalogDownload(entry, JobKind::Download, {}, &reused);
+        QCOMPARE(secondId, firstId);
+        QVERIFY(reused);
+        QCOMPARE(jobs.rowCount(), 1);
+        QCOMPARE(server.requests, 1);
+    }
 };
 
 int main(int argc, char** argv) {

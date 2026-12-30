@@ -69,13 +69,16 @@ void forceActivateApplicationWindows()
     for (QWindow* window : windows) {
         if (!window)
             continue;
-        // Skip transient dialogs without a title when a main window exists.
-        if (window->visibility() == QWindow::Hidden)
-            window->show();
-        if (window->windowStates() & Qt::WindowMinimized)
-            window->showNormal();
-        else
-            window->show();
+        const bool wasMax = window->windowStates().testFlag(Qt::WindowMaximized);
+        const bool hiddenOrMinimized =
+            window->visibility() == QWindow::Hidden
+            || window->windowStates().testFlag(Qt::WindowMinimized);
+        if (hiddenOrMinimized) {
+            if (wasMax)
+                window->showMaximized();
+            else
+                window->showNormal();
+        }
         window->raise();
         window->requestActivate();
 #if defined(Q_OS_WIN)

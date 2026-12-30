@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <QTimer>
 #include <QUrl>
+#include <QVariant>
 
 #include <memory>
 
@@ -59,6 +60,12 @@ QString finalFileName(QNetworkReply* reply)
                ? QStringLiteral("download.bin") : name;
 }
 
+void cleanupEmptyDir(const QString& dir)
+{
+    if (!dir.isEmpty())
+        QDir().rmdir(dir);
+}
+
 } // namespace
 
 HttpDownloadSession::HttpDownloadSession(QObject* parent)
@@ -89,6 +96,10 @@ void HttpDownloadSession::shutdown()
     const auto transfers = m_impl->transfers;
     m_impl->transfers.clear();
     for (const auto& transfer : transfers) {
+        if (transfer->file) {
+            transfer->file->cancelWriting();
+            transfer->file.reset();
+        }
         transfer->reply->disconnect(this);
         transfer->reply->abort();
         delete transfer->reply;
@@ -123,6 +134,10 @@ bool HttpDownloadSession::addJob(const QString& jobId, const QString& url, const
                     return;
                 const auto current = m_impl->transfers.value(jobId);
                 if (!current || current->reply != reply)
+                    return;
+                const int status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                if (status >= 400 || reply->error() != QNetworkReply::NoError)
                     return;
                 const int progress = total > 0 ? static_cast<int>((received * 100) / total) : 0;
                 emit httpProgress(jobId, progress, received, total);
@@ -176,16 +191,32 @@ void HttpDownloadSession::drain(const QString& jobId, QNetworkReply* reply)
         return;
     transfer->scheduled = false;
 
-    const auto fail = [this, &jobId, reply](const QString& error) {
+    const auto fail = [this, &jobId, reply, transfer](const QString& error) {
+        if (transfer->file) {
+            transfer->file->cancelWriting();
+            transfer->file.reset();
+        }
+        const QString dir = transfer->directory;
         m_impl->transfers.remove(jobId);
         reply->disconnect(this);
         reply->abort();
         reply->deleteLater();
+        cleanupEmptyDir(dir);
         emit httpFailed(jobId, error);
     };
     const QString saveError = QCoreApplication::translate("Core", "Failed to save file");
     if (transfer->finished && reply->error() != QNetworkReply::NoError) {
         fail(reply->errorString());
+        return;
+    }
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status >= 400) {
+        if (reply->bytesAvailable() > 0)
+            reply->readAll();
+        if (transfer->finished)
+            fail(reply->errorString().isEmpty()
+                     ? QStringLiteral("HTTP %1").arg(status)
+                     : reply->errorString());
         return;
     }
 
@@ -226,6 +257,13 @@ void HttpDownloadSession::drain(const QString& jobId, QNetworkReply* reply)
     }
     if (!transfer->finished)
         return;
+    const QVariant contentLengthVar = reply->header(QNetworkRequest::ContentLengthHeader);
+    const qint64 expectedSize = contentLengthVar.isValid() ? contentLengthVar.toLongLong() : -1;
+    const bool encoded = !reply->rawHeader("Content-Encoding").trimmed().isEmpty();
+    if (!encoded && expectedSize > 0 && transfer->size != expectedSize) {
+        fail(QCoreApplication::translate("Core", "Connection closed"));
+        return;
+    }
     if (!openFile() || !transfer->file->commit()) {
         fail(saveError);
         return;
@@ -246,9 +284,14 @@ void HttpDownloadSession::cancel(const QString& jobId)
     const auto transfer = m_impl->transfers.take(jobId);
     if (!transfer)
         return;
+    if (transfer->file) {
+        transfer->file->cancelWriting();
+        transfer->file.reset();
+    }
     transfer->reply->disconnect(this);
     transfer->reply->abort();
     transfer->reply->deleteLater();
+    cleanupEmptyDir(transfer->directory);
 }
 
 } // namespace arachnel::core

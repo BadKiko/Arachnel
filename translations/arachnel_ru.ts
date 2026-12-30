@@ -635,6 +635,10 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Connection closed</source>
+        <translation>Соединение закрыто</translation>
+    </message>
+    <message>
         <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
         <translation>Время ожидания удаления плагина истекло: работа плагина ещё продолжается. Повторите после её завершения.</translation>
     </message>
@@ -2701,6 +2705,18 @@
 </context>
 <context>
     <name>DiscoverFeed</name>
+    <message>
+        <source>Nothing to discover yet</source>
+        <translation>Пока нечего показать</translation>
+    </message>
+    <message>
+        <source>Open the full catalog to browse all available games.</source>
+        <translation>Откройте полный каталог, чтобы просмотреть все доступные игры.</translation>
+    </message>
+    <message>
+        <source>Open catalog</source>
+        <translation>Открыть каталог</translation>
+    </message>
     <message>
         <location filename="../qml/components/DiscoverFeed.qml" line="+22"/>
         <source>For you</source>

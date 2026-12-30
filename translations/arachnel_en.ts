@@ -632,6 +632,10 @@
 <context>
     <name>Core</name>
     <message>
+        <source>Connection closed</source>
+        <translation>Connection closed</translation>
+    </message>
+    <message>
         <source>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</source>
         <translation>Plugin removal timed out while plugin work is still in progress. Try again after it finishes.</translation>
     </message>
@@ -2698,6 +2702,18 @@
 </context>
 <context>
     <name>DiscoverFeed</name>
+    <message>
+        <source>Nothing to discover yet</source>
+        <translation>Nothing to discover yet</translation>
+    </message>
+    <message>
+        <source>Open the full catalog to browse all available games.</source>
+        <translation>Open the full catalog to browse all available games.</translation>
+    </message>
+    <message>
+        <source>Open catalog</source>
+        <translation>Open catalog</translation>
+    </message>
     <message>
         <location filename="../qml/components/DiscoverFeed.qml" line="+22"/>
         <source>For you</source>

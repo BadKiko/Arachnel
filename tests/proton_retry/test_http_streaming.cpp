@@ -45,6 +45,10 @@ public:
                                       "Content-Disposition: attachment; filename=result.bin\r\n"
                                       "Content-Length: 100\r\nConnection: close\r\n\r\nshort");
                         socket->disconnectFromHost();
+                    } else if (path == "/not-found") {
+                        socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\n"
+                                      "Connection: close\r\n\r\nNot Found");
+                        socket->disconnectFromHost();
                     } else if (path == "/bad-target") {
                         socket->write("HTTP/1.1 200 OK\r\n"
                                       "Content-Disposition: attachment; filename=occupied\r\n"
@@ -259,6 +263,62 @@ private slots:
         QCOMPARE(readFile(path), QByteArray("original"));
         QCOMPARE(done.size(), 1);
         QCOMPARE(failed.size(), 0);
+    }
+
+    void cancelCleansPartialAndEmptyDir()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString saveDir = dir.filePath("cancel-sub");
+        StreamingServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        HttpDownloadSession session;
+        QSignalSpy done(&session, &HttpDownloadSession::httpFinished);
+        QSignalSpy failed(&session, &HttpDownloadSession::httpFailed);
+        QVERIFY(session.addJob("cancel-sub", server.url("/hold"), {}, saveDir));
+        QTRY_VERIFY_WITH_TIMEOUT(server.held, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(session.testStagedBytes("cancel-sub"), qint64(6), 5000);
+        session.cancel("cancel-sub");
+        QCOMPARE(session.testStagedBytes("cancel-sub"), qint64(-1));
+        QVERIFY(!QFile::exists(QDir(saveDir).filePath("result.bin")));
+        QVERIFY(!QDir(saveDir).exists());
+        QCOMPARE(done.size(), 0);
+        QCOMPARE(failed.size(), 0);
+    }
+
+    void truncatedContentLengthNoPartialFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString saveDir = dir.filePath("trunc-sub");
+        StreamingServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        HttpDownloadSession session;
+        QSignalSpy done(&session, &HttpDownloadSession::httpFinished);
+        QSignalSpy failed(&session, &HttpDownloadSession::httpFailed);
+        QVERIFY(session.addJob("trunc-sub", server.url("/truncated"), {}, saveDir));
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 5000);
+        QCOMPARE(done.size(), 0);
+        QVERIFY(!QFile::exists(QDir(saveDir).filePath("result.bin")));
+        QVERIFY(!QDir(saveDir).exists());
+    }
+
+    void http404DoesNotReportProgressOrLeaveDir()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString saveDir = dir.filePath("not-found-sub");
+        StreamingServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        HttpDownloadSession session;
+        QSignalSpy progress(&session, &HttpDownloadSession::httpProgress);
+        QSignalSpy done(&session, &HttpDownloadSession::httpFinished);
+        QSignalSpy failed(&session, &HttpDownloadSession::httpFailed);
+        QVERIFY(session.addJob("not-found", server.url("/not-found"), {}, saveDir));
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 5000);
+        QCOMPARE(progress.size(), 0);
+        QCOMPARE(done.size(), 0);
+        QVERIFY(!QDir(saveDir).exists());
     }
 };
 

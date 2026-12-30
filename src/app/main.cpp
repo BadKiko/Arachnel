@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QStyleHints>
+#include <QThreadPool>
 #include <QWindow>
 #include <QString>
 #include <QTimer>
@@ -109,6 +110,7 @@ int main(int argc, char* argv[])
 #else
     QGuiApplication app(argc, argv);
 #endif
+    QThreadPool::globalInstance()->setExpiryTimeout(5000);
 
     arachnel::configureApplicationIdentity();
 

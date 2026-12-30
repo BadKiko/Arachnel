@@ -5,6 +5,7 @@
 #include "torrent_session.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 
 namespace arachnel::core {
@@ -105,8 +106,7 @@ void JobOrchestrator::cancelJob(const QString& jobId)
     if (job.pluginDownload) {
         // CoreController/PluginHost cancel the plugin work; mark job here.
     } else if (job.httpDownload) {
-        if (isJobRunning(job.status) || job.status == QStringLiteral("starting"))
-            m_http->cancel(jobId);
+        m_http->cancel(jobId);
     } else if (isJobRunning(job.status) || job.status == QStringLiteral("starting")) {
         m_torrent->cancel(jobId, true);
     } else {
@@ -454,6 +454,8 @@ void JobOrchestrator::onHttpFailed(const QString& jobId, const QString& error)
     const int row = m_jobs->indexOfJob(jobId);
     if (row >= 0) {
         JobEntry job = jobFromModelRow(row);
+        if (!job.savePath.isEmpty())
+            QDir().rmdir(job.savePath);
         job.status = QStringLiteral("failed");
         job.detail = error;
         job.completedAt = isoNow();

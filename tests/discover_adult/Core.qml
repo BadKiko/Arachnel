@@ -8,6 +8,7 @@ QtObject {
     property var ids: ["safe", "late", "other", "spare", "adult"]
     property bool emptyShelves: false
     property bool unfilteredRandom: false
+    property bool catalogLoading: false
     property QtObject settings: QtObject {
         property bool showAdultContent: false
         property var bookmarkedEntryIds: []
@@ -17,6 +18,7 @@ QtObject {
         function entryInfo(i) { return { entryId: root.ids[i] } }
     }
     property QtObject catalogDiscovery: QtObject {
+        property bool loading: false
         property var onFireShelf: root.shelf
         property var friendsShelf: root.shelf
         property var newShelf: root.shelf
