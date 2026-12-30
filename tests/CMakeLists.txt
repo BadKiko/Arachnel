@@ -135,6 +135,7 @@ arachnel_add_test(test_plugin_host
 )
 target_link_libraries(test_plugin_host PRIVATE Qt6::Gui Qt6::Network Qt6::Concurrent)
 target_compile_definitions(test_plugin_host PRIVATE
+    ARACHNEL_PLUGIN_HOST_TEST_ROOT
     FAKE_PLUGIN_FILE="$<TARGET_FILE:fake_plugin>"
     FAKE_PLUGIN_MANIFEST="${CMAKE_CURRENT_SOURCE_DIR}/fake_plugin/plugin.json"
     CMAKE_PROGRAM="${CMAKE_COMMAND}"

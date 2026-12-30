@@ -251,7 +251,11 @@ QVector<QPair<QString, QString>> PluginHost::incompatibleDiskPlugins() const
 
 QString PluginHost::writablePluginsDir()
 {
+#ifdef ARACHNEL_PLUGIN_HOST_TEST_ROOT
+    const QString base = pluginHostTestRoot();
+#else
     const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+#endif
     if (base.isEmpty())
         return {};
     const QString dir = base + QStringLiteral("/plugins");

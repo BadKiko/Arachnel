@@ -142,6 +142,13 @@ void PluginHost::shutdownPlugins()
 
 QStringList PluginHost::pluginSearchRoots()
 {
+#ifdef ARACHNEL_PLUGIN_HOST_TEST_ROOT
+    const QString root = pluginHostTestRoot();
+    if (root.isEmpty())
+        return {};
+    return {root + QStringLiteral("/plugins"), root + QStringLiteral("/legacy/plugins"),
+            root + QStringLiteral("/sidecar/plugins")};
+#else
     QStringList roots;
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!dataDir.isEmpty())
@@ -163,6 +170,7 @@ QStringList PluginHost::pluginSearchRoots()
         roots << sidecar;
 
     return roots;
+#endif
 }
 
 void PluginHost::migratePluginTrees()
@@ -172,12 +180,20 @@ void PluginHost::migratePluginTrees()
         return;
 
     QStringList sources;
+#ifdef ARACHNEL_PLUGIN_HOST_TEST_ROOT
+    const QString root = pluginHostTestRoot();
+    if (root.isEmpty())
+        return;
+    sources << root + QStringLiteral("/legacy/plugins")
+            << root + QStringLiteral("/sidecar/plugins");
+#else
 #if defined(Q_OS_WIN)
     const QByteArray roaming = qgetenv("APPDATA");
     if (!roaming.isEmpty())
         sources << QString::fromLocal8Bit(roaming) + QStringLiteral("/Arachnel/plugins");
 #endif
     sources << QCoreApplication::applicationDirPath() + QStringLiteral("/plugins");
+#endif
 
     for (const QString& sourceRoot : sources) {
         if (QDir::cleanPath(sourceRoot).compare(QDir::cleanPath(destRoot), Qt::CaseInsensitive) == 0)
